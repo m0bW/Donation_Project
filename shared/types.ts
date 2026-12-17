@@ -1,0 +1,168 @@
+import type { AllowedCategory, ItemCondition, UserRole, VolunteerHelpType } from './constants';
+
+export type OrgStatus = 'pending' | 'approved' | 'rejected';
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+export type NeedUrgency = 'low' | 'medium' | 'high';
+export type NeedStatus = 'draft' | 'open' | 'fulfilled' | 'closed';
+export type ListingStatus = 'draft' | 'available' | 'reserved' | 'donated' | 'removed';
+export type DeliveryMode = 'donor' | 'volunteer';
+export type RequestStatus = 'pending' | 'accepted' | 'picked_up' | 'delivered' | 'cancelled';
+export type BookingStatus = 'booked' | 'attended' | 'cancelled';
+
+export interface User {
+  id: string;
+  email: string;
+  roles: UserRole[];
+  name: string;
+  area: string;
+  addressPrivate?: string;
+  lat?: number;
+  lng?: number;
+  adultConfirmed: boolean;
+  isDemo?: boolean;
+  createdAt: string;
+}
+
+export type PublicUserView = Omit<User, 'addressPrivate' | 'lat' | 'lng'>;
+
+export interface VolunteerProfile {
+  userId: string;
+  helpTypes: VolunteerHelpType[];
+  freeSlots: string[];
+  skills: string[];
+  hours: number;
+  adultConfirmed18Plus: boolean;
+  isDemo?: boolean;
+}
+
+export interface Organisation {
+  id: string;
+  ownerId: string;
+  name: string;
+  description?: string;
+  area: string;
+  address: string;
+  lat: number;
+  lng: number;
+  status: OrgStatus;
+  adultStaffConfirmed: boolean;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
+  isDemo?: boolean;
+  createdAt: string;
+}
+
+export interface VolunteerApproval {
+  id: string;
+  orgId: string;
+  userId: string;
+  status: ApprovalStatus;
+  reviewedAt?: string;
+}
+
+export interface Need {
+  id: string;
+  orgId: string;
+  title: string;
+  urgency: NeedUrgency;
+  status: NeedStatus;
+  isDemo?: boolean;
+  createdAt: string;
+}
+
+export interface NeedItem {
+  id: string;
+  needId: string;
+  orgId: string;
+  category: AllowedCategory;
+  title: string;
+  quantityWanted: number;
+  quantityPledged: number;
+  quantityReceived: number;
+}
+
+export interface Listing {
+  id: string;
+  donorId: string;
+  photoKeys: string[];
+  category: AllowedCategory;
+  condition: ItemCondition;
+  quantity: number;
+  title: string;
+  description: string;
+  area: string;
+  pickupSlot?: string;
+  addressPrivate?: string;
+  lat?: number;
+  lng?: number;
+  status: ListingStatus;
+  isDemo?: boolean;
+  createdAt: string;
+}
+
+export type PublicListing = Omit<Listing, 'addressPrivate' | 'lat' | 'lng'>;
+
+export interface TimelineEvent {
+  status: string;
+  at: string;
+  actorRole: string;
+  note?: string;
+}
+
+export interface Request {
+  id: string;
+  listingId: string;
+  needItemId: string;
+  orgId: string;
+  donorId: string;
+  delivery: DeliveryMode;
+  volunteerId?: string;
+  status: RequestStatus;
+  meetingPlace?: string;
+  meetingTime?: string;
+  pickupCodeHash?: string;
+  deliveryCodeHash?: string;
+  codeSalt?: string;
+  attempts: number;
+  timeoutScheduleName?: string;
+  timeline: TimelineEvent[];
+  createdAt: string;
+}
+
+export interface Session {
+  id: string;
+  orgId: string;
+  title: string;
+  skills: string[];
+  startsAt: string;
+  hours: number;
+  seats: number;
+  seatsBooked: number;
+}
+
+export interface Booking {
+  id: string;
+  sessionId: string;
+  orgId: string;
+  userId: string;
+  status: BookingStatus;
+  hoursConfirmed: number;
+}
+
+export interface Certificate {
+  id: string;
+  userId: string;
+  volunteerName: string;
+  hours: number;
+  issuedAt: string;
+}
+
+export interface Message {
+  id: string;
+  requestId: string;
+  senderId: string;
+  senderRole: 'donor' | 'volunteer' | 'organisation';
+  text: string;
+  createdAt: string;
+}

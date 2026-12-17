@@ -1,0 +1,146 @@
+import { z } from 'zod';
+import {
+  ALLOWED_CATEGORIES,
+  HYDERABAD_AREA_NAMES,
+  ITEM_CONDITIONS,
+  PROHIBITED_ITEM_KEYWORDS,
+  SELF_ASSIGNABLE_ROLES,
+  VOLUNTEER_HELP_TYPES,
+} from './constants';
+
+export function containsProhibitedContent(text: string): string | null {
+  const lower = text.toLowerCase();
+  for (const kw of PROHIBITED_ITEM_KEYWORDS) {
+    if (lower.includes(kw)) {
+      return kw;
+    }
+  }
+  return null;
+}
+
+export const allowedCategorySchema = z.enum(ALLOWED_CATEGORIES, {
+  errorMap: () => ({
+    message:
+      'Only clothes, books, toys, stationery, blankets, and utensils are allowed. No money, cooked food, or medicines.',
+  }),
+});
+
+export const selfAssignableRoleSchema = z.enum(SELF_ASSIGNABLE_ROLES, {
+  errorMap: () => ({
+    message: 'Only donor, volunteer, or organisation roles may be selected. Admin cannot be self-assigned.',
+  }),
+});
+
+export const areaSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(80)
+  .refine(
+    (val) => HYDERABAD_AREA_NAMES.includes(val) || val.length >= 2,
+    'Please specify a valid Hyderabad locality.',
+  );
+
+export const signupSchema = z
+  .object({
+    email: z.string().trim().email('Valid email is required'),
+    password: z.string().min(8, 'Password must be at least 8 characters'),
+    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
+    area: areaSchema,
+    addressPrivate: z.string().trim().max(200).optional(),
+    roles: z.array(selfAssignableRoleSchema).min(1, 'Select at least one role'),
+    adultConfirmed: z.literal(true, {
+      errorMap: () => ({ message: 'You must confirm you are 18+ to join.' }),
+    }),
+    volunteerHelpTypes: z.array(z.enum(VOLUNTEER_HELP_TYPES)).optional(),
+    volunteerFreeSlots: z.array(z.string()).optional(),
+    volunteerSkills: z.array(z.string()).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.roles.includes('volunteer') && (!data.volunteerHelpTypes || data.volunteerHelpTypes.length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['volunteerHelpTypes'],
+        message: 'Volunteers must choose delivery, time, or both.',
+      });
+    }
+  });
+
+export const loginSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(1),
+});
+
+export const updateSelfRolesSchema = z.object({
+  roles: z.array(selfAssignableRoleSchema).min(1, 'Select at least one role'),
+  adultConfirmed: z.boolean().optional(),
+  volunteerHelpTypes: z.array(z.enum(VOLUNTEER_HELP_TYPES)).optional(),
+  volunteerFreeSlots: z.array(z.string()).optional(),
+  volunteerSkills: z.array(z.string()).optional(),
+});
+
+export const createOrganisationSchema = z.object({
+  name: z.string().trim().min(3, 'Organisation name is required').max(120),
+  description: z.string().trim().min(10, 'Add a brief description of your work').max(400),
+  area: areaSchema,
+  address: z.string().trim().min(6, 'Street address is required for verified deliveries').max(220),
+  adultStaffConfirmed: z.literal(true, {
+    errorMap: () => ({ message: 'Only adult staff members may register an organisation.' }),
+  }),
+});
+
+export const reviewOrganisationSchema = z.object({
+  status: z.enum(['approved', 'rejected']),
+  rejectionReason: z.string().trim().max(240).optional(),
+});
+
+export const createNeedSchema = z.object({
+  orgId: z.string().min(1),
+  title: z
+    .string()
+    .trim()
+    .min(4)
+    .max(140)
+    .refine((t) => !containsProhibitedContent(t), {
+      message: 'Needs cannot ask for money, cooked food, or medicines.',
+    }),
+  urgency: z.enum(['low', 'medium', 'high']),
+  items: z
+    .array(
+      z.object({
+        category: allowedCategorySchema,
+        title: z
+          .string()
+          .trim()
+          .min(2)
+          .max(100)
+          .refine((t) => !containsProhibitedContent(t), {
+            message: 'Items cannot include money, cooked food, or medicines.',
+          }),
+        quantityWanted: z.number().int().min(1).max(500),
+      }),
+    )
+    .min(1, 'Add at least one need item'),
+});
+
+export const listingDraftSchema = z.object({
+  category: allowedCategorySchema,
+  condition: z.enum(ITEM_CONDITIONS),
+  quantity: z.number().int().min(1).max(200),
+  title: z
+    .string()
+    .trim()
+    .min(3)
+    .max(100)
+    .refine((t) => !containsProhibitedContent(t), {
+      message: 'Listings cannot include money, cooked food, or medicines.',
+    }),
+  description: z
+    .string()
+    .trim()
+    .min(5)
+    .max(500)
+    .refine((t) => !containsProhibitedContent(t), {
+      message: 'Listings cannot include money, cooked food, or medicines.',
+    }),
+});
