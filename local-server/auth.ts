@@ -4,7 +4,7 @@ import type { UserRole } from '../shared/constants';
 import type { User } from '../shared/types';
 import type { LocalStore } from './store';
 
-const DEV_FALLBACK_SECRET = 'sevasetu-local-dev-secret-do-not-use-in-prod';
+const DEV_FALLBACK_SECRET = 'capeofcare-local-dev-secret-do-not-use-in-prod';
 
 if (process.env.NODE_ENV === 'production' && !process.env.LOCAL_SESSION_SECRET) {
   throw new Error('LOCAL_SESSION_SECRET must be set when NODE_ENV=production.');
@@ -105,6 +105,6 @@ export function sanitizeUser(user: User, includePrivate: boolean) {
   if (includePrivate) {
     return user;
   }
-  const { addressPrivate: _addr, lat: _lat, lng: _lng, ...publicUser } = user;
+  const { addressPrivate: _addr, lat: _lat, lng: _lng, pin: _pin, ...publicUser } = user;
   return publicUser;
 }

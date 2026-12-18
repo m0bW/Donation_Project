@@ -3,6 +3,7 @@
  * admin tools. Same rules as the local server (local-server/routes/{home,manage,admin,account}.ts);
  * the to-do list and "stuck" rules come from shared/homeTasks.ts so both sides agree exactly.
  */
+import { endTripLambda } from './tracking';
 import { AdminDisableUserCommand, AdminEnableUserCommand, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { HYDERABAD_LOCALITIES, MAX_CUSTODY_ATTEMPTS } from '../../../shared/constants';
 import { buildHomeTasks, stuckReason, type HomeTaskSource } from '../../../shared/homeTasks';
@@ -163,9 +164,10 @@ export async function cancelDeliveryLambda(event: ResolverEvent, caller: Caller)
   const role = caller.sub === r.donorId ? 'donor' : caller.sub === r.orgOwner ? 'organisation' : caller.groups.includes('admin') ? 'admin' : null;
   if (!role) throw new Error('Forbidden: only the donor or the receiving home can cancel this delivery.');
   if (r.status !== 'pending' && r.status !== 'accepted') throw new Error('This delivery can no longer be cancelled.');
-  const who = role === 'donor' ? 'The donor' : role === 'admin' ? 'The SevaSetu team' : 'The home';
+  const who = role === 'donor' ? 'The donor' : role === 'admin' ? 'The Cape of Care team' : 'The home';
   const reason = event.arguments.reason ? `${who} cancelled: ${String(event.arguments.reason).slice(0, 200)}` : `${who} cancelled the delivery.`;
   await cancelRequestRow(client, r, caller.sub, role, reason, true);
+  await endTripLambda(client, r.id);
   return { ok: true };
 }
 
@@ -175,6 +177,7 @@ export async function releasePickupLambda(event: ResolverEvent, caller: Caller) 
   if (r.volunteerId !== caller.sub || r.status !== 'accepted') throw new Error('Only pickups you have not collected yet can be handed back.');
   const timeline = [...parseTimeline(r.timeline), { status: 'pending', at: new Date().toISOString(), actorRole: 'volunteer', note: "The volunteer can't make it; back in the pickup list." }];
   if (!(await releaseTimedOutRequest(r.id, caller.sub, timeline))) throw new Error('This pickup changed in the meantime. Refresh and try again.');
+  await endTripLambda(client, r.id);
   await notifyUsers(client, [r.donorId, r.orgOwner], { kind: 'released', title: "The volunteer can't collect it", body: "It's back in the pickup list for another volunteer.", link: `/requests/${r.id}` });
   return { ok: true };
 }
@@ -250,7 +253,7 @@ export async function createReportLambda(event: ResolverEvent, caller: Caller) {
   if (!parsed.success) throw new Error(firstIssue(parsed.error, 'Check the report.'));
   const client = await getDataClient();
   await client.models.Report.create({ reporterId: caller.sub, ...parsed.data, status: 'open' });
-  return { message: 'Thanks. The SevaSetu team will review it.' };
+  return { message: 'Thanks. The Cape of Care team will review it.' };
 }
 
 export async function listReportsLambda() {
@@ -268,7 +271,7 @@ export async function resolveReportLambda(event: ResolverEvent, caller: Caller) 
   if (parsed.data.action === 'remove') {
     if (report.targetType === 'listing') await client.models.Listing.update({ id: report.targetId, status: 'removed', removedReason: 'admin' });
     if (report.targetType === 'need') await client.models.Need.update({ id: report.targetId, status: 'closed' });
-    if (report.targetType === 'message') await client.models.Message.update({ id: report.targetId, text: '[Removed by the SevaSetu team]' });
+    if (report.targetType === 'message') await client.models.Message.update({ id: report.targetId, text: '[Removed by the Cape of Care team]' });
     if (report.targetType === 'organisation') await client.models.Organisation.update({ id: report.targetId, status: 'rejected', rejectionReason: 'Removed after a report.' });
     if (report.targetType === 'user') await setSuspended(client, report.targetId, true);
   }

@@ -86,7 +86,7 @@ export function NeedCard({
   items: NeedItem[];
   orgName?: string;
   orgArea?: string;
-  /** When SevaSetu finished checking the home's registration, certificate and phone. */
+  /** When Cape of Care finished checking the home's registration, certificate and phone. */
   verifiedAt?: string;
 }) {
   const t = useT();

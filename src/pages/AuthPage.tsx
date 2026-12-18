@@ -12,6 +12,7 @@ import {
 import { Badge, Button, CheckRow, Field, Notice, PageHeader, Panel, TextLink, ToggleChip, cx, inputClass } from '../components/ui';
 import { useT } from '../i18n';
 import { rememberDevCode } from './VerifyEmailPage';
+import { PinPicker } from '../components/PinPicker';
 import { setStoredToken } from '../lib/api';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -129,6 +130,13 @@ function TrustChecks() {
   }
   if (trust && trust.completedDeliveries > 0) rows.push({ done: true, text: t('trust.deliveries', { n: trust.completedDeliveries }) });
   if (volunteerProfile && volunteerProfile.hours > 0) rows.push({ done: true, text: t('trust.hours', { n: volunteerProfile.hours }) });
+  if (user.roles.includes('volunteer') && delivers && trust) {
+    rows.push(
+      trust.openTripFlags >= 3
+        ? { done: false, text: t('trust.underReview', { n: trust.openTripFlags }) }
+        : { done: true, text: trust.openTripFlags ? t('trust.someFlags', { n: trust.openTripFlags }) : t('trust.cleanTrips') },
+    );
+  }
   rows.push({ done: true, text: 'Your exact address is never shown publicly.' });
 
   return (
@@ -190,7 +198,7 @@ function AccountView() {
         description={`${user.email}. ${user.area}, Hyderabad.`}
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
-        <Panel title="What you do on SevaSetu" description="Turn roles on or off. Admin access can't be self-assigned.">
+        <Panel title="What you do on Cape of Care" description="Turn roles on or off. Admin access can't be self-assigned.">
           {isAdmin ? (
             <Notice tone="info" title="Admin account">Admin roles are managed by the platform team.</Notice>
           ) : (
@@ -228,6 +236,18 @@ function AccountView() {
         <DetailsPanel />
 
         <TrustChecks />
+
+        {user.roles.includes('donor') && (
+          <div className="lg:col-start-1">
+            <PinPicker
+              kind="pickup"
+              pin={user.pin}
+              address={user.addressPrivate}
+              fallback={{ lat: user.lat ?? 17.385, lng: user.lng ?? 78.4867 }}
+              onSaved={() => void refreshMe()}
+            />
+          </div>
+        )}
       </div>
     </>
   );
@@ -301,7 +321,7 @@ export function AuthPage() {
         <div>
           <h1 className="type-display text-[2.75rem] text-white">A bridge from your shelf to a child's hands.</h1>
           <p className="mt-4 text-[17px] text-neel-100">
-            SevaSetu connects Hyderabad households with verified children's homes. Items and time only: never money, cooked food or
+            Cape of Care connects Hyderabad households with verified children's homes. Items and time only: never money, cooked food or
             medicines.
           </p>
         </div>
@@ -342,7 +362,7 @@ export function AuthPage() {
 
         <h2 className="type-display mb-2 text-[2rem]">{mode === 'login' ? t('auth.welcome') : t('auth.join')}</h2>
         <p className="mb-6 text-sm text-ink-500">
-          {mode === 'login' ? 'Sign in with your email and password.' : 'Everyone on SevaSetu is 18 or older.'}
+          {mode === 'login' ? 'Sign in with your email and password.' : 'Everyone on Cape of Care is 18 or older.'}
         </p>
 
         <form onSubmit={submit} className="space-y-4">

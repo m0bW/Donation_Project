@@ -64,7 +64,7 @@ function useNav(): { primary: NavItem[]; secondary: NavItem[] } {
 function Wordmark() {
   const { user } = useAuth();
   return (
-    <Link to={user ? '/home' : '/'} className="flex items-center gap-2.5" aria-label="SevaSetu home">
+    <Link to={user ? '/home' : '/'} className="flex items-center gap-2.5" aria-label="Cape of Care home">
       <svg viewBox="0 0 14 14" className="h-7 w-7 shrink-0" shapeRendering="crispEdges" aria-hidden>
         <g fill="#b23a2e">
           <rect x="5" y="0" width="4" height="2" />
@@ -78,7 +78,7 @@ function Wordmark() {
           <rect x="4" y="6" width="6" height="2" />
         </g>
       </svg>
-      <span className="type-display text-[1.375rem] text-white">SevaSetu</span>
+      <span className="type-display text-[1.375rem] text-white">Cape of Care</span>
     </Link>
   );
 }

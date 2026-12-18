@@ -1,5 +1,5 @@
 {
-  "name": "sevasetu",
+  "name": "capeofcare",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -12,11 +12,15 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p amplify",
     "test": "vitest run",
     "preview": "vite preview",
-    "typecheck:amplify": "tsc --noEmit -p amplify"
+    "typecheck:amplify": "tsc --noEmit -p amplify",
+    "app:sync": "npm run build && npx cap sync android",
+    "app:open": "npx cap open android"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1193.0",
+    "@aws-sdk/client-geo-places": "^3.1193.0",
     "@aws-sdk/client-geo-routes": "^3.1193.0",
+    "@aws-sdk/client-location": "^3.1193.0",
     "@aws-sdk/client-rekognition": "^3.1193.0",
     "@cedar-policy/cedar-wasm": "^4.16.0",
     "@fontsource-variable/anek-devanagari": "^5.3.1",
@@ -41,6 +45,11 @@
     "@aws-sdk/client-s3": "^3.1193.0",
     "@aws-sdk/client-scheduler": "^3.1193.0",
     "@aws-sdk/lib-dynamodb": "^3.1193.0",
+    "@aws-sdk/s3-request-presigner": "^3.1194.0",
+    "@capacitor-community/background-geolocation": "^1.3.2",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/cli": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "@tailwindcss/vite": "^4.1.3",
     "@types/aws-lambda": "^8.10.165",
     "@types/cors": "^2.8.17",

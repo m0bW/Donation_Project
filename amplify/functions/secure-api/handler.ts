@@ -42,6 +42,20 @@ import {
 } from '../shared/lambdaUtils';
 import { listAll } from '../shared/lambdaUtils';
 import {
+  attachHandoffPhotoLambda,
+  geocodeAddressLambda,
+  getTripLambda,
+  getTripTrailLambda,
+  listLiveTripsLambda,
+  recordHandoffLambda,
+  requireHandoffPhoto,
+  resolveTripFlagLambda,
+  setMyPinLambda,
+  setOrganisationPinLambda,
+  updateTripLocationLambda,
+  withoutTrip,
+} from './tracking';
+import {
   acceptDeliveryRequestLambda,
   listDeliveryFeedLambda,
   reserveListingLambda,
@@ -246,7 +260,7 @@ async function reviewOrganisation(event: ResolverEvent, caller: Caller) {
   const parsed = reviewOrganisationSchema.safeParse(event.arguments);
   if (!orgId || !parsed.success) throw new Error('Invalid review payload.');
   const approving = parsed.data.status === 'approved';
-  // Same rule as Cedar policy "home-checks-incomplete" (shared/policies/sevasetu.cedar).
+  // Same rule as Cedar policy "home-checks-incomplete" (shared/policies/capeofcare.cedar).
   if (approving && !(parsed.data.certificateChecked && parsed.data.registrationChecked && parsed.data.phoneChecked)) {
     throw new Error('Forbidden: check the certificate, the registration number and the phone number before approving.');
   }
@@ -538,6 +552,17 @@ async function getRequestCodesLambda(event: ResolverEvent, caller: Caller) {
   return out;
 }
 
+/** Where the phone was when the code was entered (optional arguments on both verify mutations). */
+function positionArg(event: ResolverEvent): { lat: number; lng: number; accuracy?: number } | undefined {
+  const { lat, lng, accuracy } = event.arguments as { lat?: number | null; lng?: number | null; accuracy?: number | null };
+  return typeof lat === 'number' && typeof lng === 'number' ? { lat, lng, accuracy: accuracy ?? undefined } : undefined;
+}
+
+function parseTimelineArg(value: unknown): { status: string; at: string; actorRole: string; note?: string }[] {
+  const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+  return Array.isArray(parsed) ? [...parsed] : [];
+}
+
 async function verifyPickupCodeLambda(event: ResolverEvent, caller: Caller) {
   const parsed = verifyCodeSchema.safeParse({ code: event.arguments.code });
   if (!parsed.success) throw new Error(firstIssue(parsed.error, 'Enter a 6-digit code.'));
@@ -550,6 +575,7 @@ async function verifyPickupCodeLambda(event: ResolverEvent, caller: Caller) {
   if (reqRecord.volunteerId !== caller.sub) throw new Error('Forbidden: only the assigned volunteer can verify pickup.');
   if (reqRecord.status !== 'accepted') throw new Error(`Cannot verify pickup in status '${reqRecord.status}'.`);
   if (reqRecord.attempts >= MAX_CUSTODY_ATTEMPTS) throw new Error('Maximum 5 verification attempts reached.');
+  await requireHandoffPhoto(client, requestId, 'pickup');
 
   const ensured = (await ensureLambdaCustodyInit(client, reqRecord)) ?? reqRecord;
   const ok =
@@ -561,8 +587,10 @@ async function verifyPickupCodeLambda(event: ResolverEvent, caller: Caller) {
     throw new Error('Incorrect pickup code.');
   }
 
-  const timeline = Array.isArray(ensured.timeline) ? [...ensured.timeline] : [];
-  timeline.push({ status: 'picked_up', at: new Date().toISOString(), actorRole: 'volunteer' });
+  const pickupNote = await recordHandoffLambda(client, ensured.id, 'pickup', positionArg(event));
+  const fresh = unwrap(await client.models.Request.get({ id: ensured.id }), 'Reload request');
+  const timeline = parseTimelineArg(fresh?.timeline ?? ensured.timeline);
+  timeline.push({ status: 'picked_up', at: new Date().toISOString(), actorRole: 'volunteer', note: `Pickup code confirmed.${pickupNote}` });
 
   const picked = unwrap(
     await client.models.Request.update({
@@ -590,6 +618,7 @@ async function verifyDeliveryCodeLambda(event: ResolverEvent, caller: Caller) {
   if (reqRecord.delivery === 'volunteer') {
     if (reqRecord.volunteerId !== caller.sub) throw new Error('Forbidden: only the assigned volunteer can confirm delivery.');
     if (reqRecord.status !== 'picked_up') throw new Error('Verify pickup code first.');
+    await requireHandoffPhoto(client, requestId, 'delivery');
   } else {
     if (reqRecord.donorId !== caller.sub) throw new Error('Forbidden: only the donor can confirm self-delivery.');
     if (reqRecord.status !== 'pending' && reqRecord.status !== 'accepted') throw new Error('Invalid status for delivery.');
@@ -606,11 +635,14 @@ async function verifyDeliveryCodeLambda(event: ResolverEvent, caller: Caller) {
     throw new Error('Incorrect delivery code.');
   }
 
-  const timeline = Array.isArray(ensured.timeline) ? [...ensured.timeline] : [];
+  const dropNote = ensured.delivery === 'volunteer' ? await recordHandoffLambda(client, ensured.id, 'delivery', positionArg(event)) : '';
+  const freshDrop = unwrap(await client.models.Request.get({ id: ensured.id }), 'Reload request');
+  const timeline = parseTimelineArg(freshDrop?.timeline ?? ensured.timeline);
   timeline.push({
     status: 'delivered',
     at: new Date().toISOString(),
     actorRole: ensured.delivery === 'volunteer' ? 'volunteer' : 'donor',
+    ...(dropNote ? { note: `Delivery code confirmed.${dropNote}` } : {}),
   });
 
   const updated = unwrap(
@@ -751,7 +783,8 @@ export const handler = async (event: ResolverEvent) => {
         listAll((nextToken) => client.models.Organisation.list({ filter: { ownerId: { eq: caller.sub } }, limit: 500, nextToken }), 'List organisations'),
       ]);
       const myOrgIds = new Set(orgs.map((o) => o.id));
-      return all.filter((r) => r.donorId === caller.sub || r.volunteerId === caller.sub || myOrgIds.has(r.orgId));
+      // Trip data (positions) only goes out through getTrip, which applies the per-role rules.
+      return all.filter((r) => r.donorId === caller.sub || r.volunteerId === caller.sub || myOrgIds.has(r.orgId)).map(withoutTrip);
     }
     case 'updateVolunteerProfile':
       return updateVolunteerProfileLambda(event, getCaller(event));
@@ -831,6 +864,27 @@ export const handler = async (event: ResolverEvent) => {
       return listRequestMessagesLambda(event, getCaller(event));
     case 'sendRequestMessage':
       return sendRequestMessageLambda(event, getCaller(event));
+    case 'updateTripLocation':
+      return updateTripLocationLambda(event, getCaller(event));
+    case 'getTrip':
+      return getTripLambda(event, getCaller(event));
+    case 'getTripTrail':
+      return getTripTrailLambda(event, getCaller(event));
+    case 'attachHandoffPhoto':
+      return attachHandoffPhotoLambda(event, getCaller(event));
+    case 'listLiveTrips':
+      requireGroup(getCaller(event), 'admin');
+      return listLiveTripsLambda();
+    case 'resolveTripFlag':
+      requireGroup(getCaller(event), 'admin');
+      return resolveTripFlagLambda(event, getCaller(event));
+    case 'setMyPin':
+      return setMyPinLambda(event, getCaller(event));
+    case 'setOrganisationPin':
+      return setOrganisationPinLambda(event, getCaller(event));
+    case 'geocodeAddress':
+      getCaller(event);
+      return geocodeAddressLambda(event);
     default:
       throw new Error(`Unknown operation ${event.info.fieldName}`);
   }

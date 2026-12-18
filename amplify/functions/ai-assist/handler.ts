@@ -94,7 +94,7 @@ async function proposeNeedKit(event: ResolverEvent, caller: Caller) {
   if (org.status !== 'approved') throw new Error(`Forbidden: organisation status is '${org.status}'.`);
 
   const banned = containsProhibitedContent(parsed.data.sentence);
-  if (banned) throw new Error(`SevaSetu only handles items — not money, cooked food or medicines ("${banned}").`);
+  if (banned) throw new Error(`Cape of Care only handles items — not money, cooked food or medicines ("${banned}").`);
   if (findGovernmentId(parsed.data.sentence)) throw new Error('Remove ID numbers from the sentence.');
 
   try {

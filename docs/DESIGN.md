@@ -1,4 +1,4 @@
-# SevaSetu Design System
+# Cape of Care Design System
 
 Built following Anthropic's frontend-design skill: ground the design in the subject, plan tokens, review the plan
 against generic defaults, then build and critique from screenshots.
@@ -51,7 +51,7 @@ Surfaces are plain white. Neutrals are indigo-tinted, never grey-black.
 ```
 Desktop (≥1024px)
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ ◆ SevaSetu   Donate  Needs  Volunteer  Organisation        View as ▾  (A)│  neel masthead
+│ ◆ Cape of Care   Donate  Needs  Volunteer  Organisation        View as ▾  (A)│  neel masthead
 ├◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇┤  ikat band
 │                                                                          │
 │  Needed now in Madhapur                          │ Your listings         │
@@ -66,7 +66,7 @@ Desktop (≥1024px)
 
 Phone (<1024px)
 ┌───────────────────────┐
-│ ◆ SevaSetu   Demo ▾   │  slim masthead
+│ ◆ Cape of Care   Demo ▾   │  slim masthead
 ├◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆┤
 │ Needed now in Madhapur│
 │ Sneha Balala Nilayam  │

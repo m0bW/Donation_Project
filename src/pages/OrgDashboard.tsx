@@ -10,6 +10,7 @@ import { Navigate } from 'react-router-dom';
 import { createNeedSchema } from '../../shared/schemas';
 import type { Need, NeedItem, Organisation } from '../../shared/types';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
+import { PinPicker } from '../components/PinPicker';
 import { OrgSessionsSection, VolunteerRequestsPanel } from '../components/OrgPhase9';
 import {
   Badge,
@@ -372,6 +373,7 @@ export function OrgDashboard() {
         <div className="space-y-6">
           <OffersPanel onChanged={load} />
           <KitBuilder org={org} onPublished={load} />
+          <PinPicker kind="home" orgId={org.id} pin={org.pin} address={org.address} fallback={{ lat: org.lat, lng: org.lng }} />
         </div>
 
         <Panel title={t('org.yourNeeds')} description={myNeeds.length ? `${myNeeds.length} posted` : undefined}>

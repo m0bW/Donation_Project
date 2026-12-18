@@ -1,5 +1,5 @@
 /**
- * Trust and authorization through Cedar (AWS open source). The rules live in shared/policies/sevasetu.cedar;
+ * Trust and authorization through Cedar (AWS open source). The rules live in shared/policies/capeofcare.cedar;
  * this module turns our records into Cedar entities, asks for a decision, and turns any trust rule that
  * blocked the request into a plain-language message.
  */
@@ -15,9 +15,16 @@ export type PolicyAction =
   | 'PostNeed'
   | 'ReserveItem'
   | 'ApproveVolunteer'
-  | 'ApproveOrganisation';
+  | 'ApproveOrganisation'
+  | 'UpdateLocation'
+  | 'VerifyPickup'
+  | 'VerifyDelivery'
+  | 'ViewTrip'
+  | 'ViewLivePosition'
+  | 'ViewTrail'
+  | 'ResolveTripFlag';
 
-const POLICY_TEXT = readFileSync(fileURLToPath(new URL('../policies/sevasetu.cedar', import.meta.url)), 'utf8');
+const POLICY_TEXT = readFileSync(fileURLToPath(new URL('../policies/capeofcare.cedar', import.meta.url)), 'utf8');
 
 /** Key each policy by its @id annotation, so a decision can say which trust rule applied. */
 function loadPolicies(text: string): Record<string, string> {
@@ -44,7 +51,16 @@ export const TRUST_MESSAGES: Record<string, string> = {
   'home-checks-incomplete': 'Tick all three checks (certificate, registration number and phone call) before approving.',
   'no-self-approval': 'Another admin has to approve your own home.',
   'account-suspended': 'This account is suspended.',
+  'location-consent-required': 'Agree to share your live location for this delivery before you claim it.',
+  'volunteer-under-review':
+    'Three warnings from your recent trips are waiting for an admin to look at them. You can claim again once they have.',
+  'handoff-photo-required': 'Take a photo of the item first. It proves the handoff happened.',
 };
+
+/** Yes/no shortcut for read checks, where the reason doesn't matter. */
+export function can(state: TrustSource, user: User, action: PolicyAction, trip: Request): boolean {
+  return authorize(state, user, action, { trip }).allowed;
+}
 
 export interface TrustSource {
   volunteerProfiles: VolunteerProfile[];
@@ -64,6 +80,10 @@ export function trustSummary(state: TrustSource, user: User): TrustSummary {
     completedDeliveries: state.requests.filter((r) => r.volunteerId === user.id && r.status === 'delivered').length,
     confirmedHours: Math.floor(state.volunteerProfiles.find((v) => v.userId === user.id)?.hours ?? 0),
     activePickups: state.requests.filter((r) => r.volunteerId === user.id && (r.status === 'accepted' || r.status === 'picked_up')).length,
+    openTripFlags: state.requests
+      .flatMap((r) => [...(r.pastTrips ?? []), ...(r.trip ? [r.trip] : [])])
+      .filter((t) => t.volunteerId === user.id)
+      .reduce((n, t) => n + t.flags.filter((f) => !f.resolvedAt).length, 0),
   };
 }
 
@@ -78,6 +98,7 @@ function userEntity(state: TrustSource, user: User): cedar.EntityJson {
       completedDeliveries: t.completedDeliveries,
       confirmedHours: t.confirmedHours,
       activePickups: t.activePickups,
+      openTripFlags: t.openTripFlags,
       suspended: Boolean(user.suspended),
     },
     parents: [],
@@ -92,6 +113,24 @@ function orgEntity(org: Organisation): cedar.EntityJson {
   };
 }
 
+/** A volunteer delivery as Cedar sees it. Built from the request, not stored. */
+function tripEntity(state: TrustSource, request: Request): cedar.EntityJson {
+  const homeOwner = state.organisations.find((o) => o.id === request.orgId)?.ownerId ?? 'nobody';
+  const ref = (id: string) => ({ __entity: { type: 'User', id } });
+  const phase = request.trip?.phase;
+  return {
+    uid: { type: 'Trip', id: request.id },
+    attrs: {
+      volunteer: ref(request.volunteerId ?? 'nobody'),
+      donor: ref(request.donorId),
+      home: ref(homeOwner),
+      active: request.status === 'accepted' || request.status === 'picked_up',
+      beforePickup: request.status === 'accepted' || phase === 'to_pickup' || phase === 'at_pickup',
+    },
+    parents: [],
+  };
+}
+
 export type PolicyDecision = { allowed: true } | { allowed: false; message: string; rule?: string };
 
 /**
@@ -102,9 +141,10 @@ export function authorize(
   state: TrustSource,
   user: User,
   action: PolicyAction,
-  options: { org?: Organisation; context?: Record<string, boolean> } = {},
+  options: { org?: Organisation; trip?: Request; context?: Record<string, boolean> } = {},
 ): PolicyDecision {
   const entities: cedar.EntityJson[] = [userEntity(state, user)];
+  if (options.trip) entities.push(tripEntity(state, options.trip));
   if (options.org) {
     entities.push(orgEntity(options.org));
     const owner = state.users.find((u) => u.id === options.org!.ownerId);
@@ -113,10 +153,22 @@ export function authorize(
   const answer = cedar.isAuthorized({
     principal: { type: 'User', id: user.id },
     action: { type: 'Action', id: action },
-    resource: options.org ? { type: 'Organisation', id: options.org.id } : { type: 'Platform', id: 'sevasetu' },
+    resource: options.trip
+      ? { type: 'Trip', id: options.trip.id }
+      : options.org
+        ? { type: 'Organisation', id: options.org.id }
+        : { type: 'Platform', id: 'capeofcare' },
     // Every context key a policy reads is always present and false unless set: a missing key would make
     // Cedar skip that forbid rule, which would fail open.
-    context: { idSeen: false, certificateChecked: false, registrationChecked: false, phoneChecked: false, ...options.context },
+    context: {
+      idSeen: false,
+      certificateChecked: false,
+      registrationChecked: false,
+      phoneChecked: false,
+      locationConsent: false,
+      photoTaken: false,
+      ...options.context,
+    },
     policies: { staticPolicies: POLICIES },
     entities,
   });

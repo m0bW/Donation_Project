@@ -11,7 +11,7 @@ export const LANGS: { id: Lang; label: string }[] = [
 ];
 
 const DICTS: Record<Lang, Partial<Record<MessageKey, string>>> = { en, te, hi };
-const STORAGE_KEY = 'sevasetu_lang';
+const STORAGE_KEY = 'capeofcare_lang';
 
 function initialLang(): Lang {
   try {

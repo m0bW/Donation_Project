@@ -6,7 +6,7 @@ import { useT } from '../i18n';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
-const DEV_CODE_KEY = 'sevasetu_dev_code';
+const DEV_CODE_KEY = 'capeofcare_dev_code';
 
 /** Local demo only: there is no email server, so sign-up hands back the code and we show it here. */
 export function rememberDevCode(code?: string) {

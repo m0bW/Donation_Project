@@ -1,6 +1,6 @@
 # What to test after deploying to AWS
 
-Use this on the deployed site from [DEPLOYMENT.md](DEPLOYMENT.md), Path A, with `SEVASETU_DEMO_MODE=true` and fresh sample data (Admin, **Reset demo data**). Test on a laptop and on a phone. Every sample account uses the password in `shared/seedData.ts`; the quickest way in is the **View as a demo person** menu in the header.
+Use this on the deployed site from [DEPLOYMENT.md](DEPLOYMENT.md), Path A, with `CAPEOFCARE_DEMO_MODE=true` and fresh sample data (Admin, **Reset demo data**). Test on a laptop and on a phone. Every sample account uses the password in `shared/seedData.ts`; the quickest way in is the **View as a demo person** menu in the header.
 
 Sections 1 to 9 test the product. Section 10 proves the AWS services are really being called, which is what the judges look for.
 
@@ -9,7 +9,7 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 - [ ] `https://<your-address>/` shows the landing page: the hero with three ways in, the most urgent need, the numbers strip, the **Warm the dorms before Sankranti** band with a live count of blankets and sweaters, how one item reaches a child, live needs, what you can give, the trust points and the section for homes.
 - [ ] The page is HTTPS with a valid padlock. No sideways scrolling on a phone.
 - [ ] **Needs**, **Give** and **Impact** open without signing in. The volunteer roster asks you to sign in.
-- [ ] Each need card from a checked home shows **Verified home**. Hovering it shows the date SevaSetu checked it.
+- [ ] Each need card from a checked home shows **Verified home**. Hovering it shows the date Cape of Care checked it.
 - [ ] Language picker: English, తెలుగు, हिन्दी. Headings in Telugu and Hindi don't collide. The choice survives a reload.
 - [ ] In a private window, the three-step guide opens once. **How it works** in the footer reopens it.
 - [ ] An unknown address such as `/nothing-here` returns to the landing page.
@@ -82,6 +82,20 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 - [ ] **Forgot your password?**: in demo mode the reset link shows on screen.
 - [ ] **Report a problem** on a need, item or delivery: it reaches the admin under **Reports**.
 
+## 6b. Live delivery tracking (use two phones, or a phone and a laptop)
+
+- [ ] **Claim this pickup** first asks to share location. **Not now** cancels the claim.
+- [ ] On the delivery page, the volunteer's phone asks for location. The card shows "Location updated just now" and the distance travelled.
+- [ ] The donor sees the volunteer on the map until pickup. After pickup, the donor sees only the step and arrival time, and the home sees the map.
+- [ ] Arrival time changes as the volunteer moves. With `LOCAL_USE_AWS_ROUTES=true` it follows roads.
+- [ ] **Confirm pickup** stays disabled until a photo is taken. A photo with a face in it is refused.
+- [ ] The donor and home see both handoff photos. When the phone was near the confirmed pin, they show "Confirmed at the spot".
+- [ ] Enter a code more than 300 m from the pin: it is accepted, and the admin sees a "far from the pin" warning.
+- [ ] Lock the volunteer's screen for 15 minutes: everyone is told the signal was lost. The admin sees the warning in **Live deliveries**.
+- [ ] Admin **Live deliveries**: **Replay route** draws the path; **Resolve** needs a note.
+- [ ] A stranger opening `/api/requests/<id>/trip` is refused.
+- [ ] Set the home's exact spot on its dashboard and a donor's on their account page. **Find from address** uses Amazon Location Places.
+
 ## 9. Admin (Local Admin)
 
 - [ ] The **Admin** tab is visible only to the admin.
@@ -95,14 +109,15 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 
 ## 10. Proof that AWS is doing the work
 
-Run these on the server (`journalctl -u sevasetu -f`) or in the AWS console while you test.
+Run these on the server (`journalctl -u capeofcare -f`) or in the AWS console while you test.
 
 - [ ] Start-up log says `ai=bedrock`, not `ai=local-simulator`.
 - [ ] **Amazon Rekognition**: uploading a listing photo makes three calls (moderation labels, faces, text). Check CloudWatch metrics for Rekognition in ap-south-1, or the Rekognition usage in Billing the next day.
 - [ ] **Amazon Bedrock (Nova Lite)**: the item draft, the need kit ("School kits for 15 children") and **Which homes need these?** reasons come back in natural wording. Bedrock console, **Model invocation metrics**, shows calls to Nova Lite.
 - [ ] **Amazon Location Service**: **Your pooled run** shows real road distance and drive time (not straight-line estimates); with `VITE_LOCATION_API_KEY` set, the map uses Amazon Location tiles.
-- [ ] **Cedar (AWS open source)**: every refusal in section 2 comes from `shared/policies/sevasetu.cedar`. The API response includes the policy id, for example `"rule": "id-not-checked"` (browser developer tools, Network tab).
-- [ ] **EC2 and IAM**: the instance has no access keys on disk; `aws sts get-caller-identity` on it shows the `sevasetu-app` role.
+- [ ] **Amazon Location trackers**: with `LOCAL_USE_AWS_TRACKING=true` the start-up log says `tracking=amazon-location`, and the console's Trackers page shows device positions for the request id.
+- [ ] **Cedar (AWS open source)**: every refusal in section 2 comes from `shared/policies/capeofcare.cedar`. The API response includes the policy id, for example `"rule": "id-not-checked"` (browser developer tools, Network tab).
+- [ ] **EC2 and IAM**: the instance has no access keys on disk; `aws sts get-caller-identity` on it shows the `capeofcare-app` role.
 - [ ] Turn off Bedrock model access for a minute: listing still works with a manual form (the app falls back instead of breaking).
 
 ## Not covered by Path A

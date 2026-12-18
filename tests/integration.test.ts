@@ -9,6 +9,7 @@ import { createLocalApp } from '../local-server/app';
 import { createMemoryStore, type LocalStore } from '../local-server/store';
 import { getRemainingNeedQuantity } from '../shared/matching';
 import { deriveCustodyCode, getCustodySecret } from '../shared/server/custody';
+import { CLAIM_BODY, takeHandoffPhoto } from './trustHelpers';
 
 let baseUrl = '';
 let store: LocalStore;
@@ -131,8 +132,8 @@ describe('Integration — Flows 2 → 8, volunteer pickup', () => {
     const meera = await as('demo-vol-2');
     const karthik = await as('demo-donor-vol-1');
     const [a, b] = await Promise.all([
-      api(`/api/requests/${requestId}/accept`, { method: 'POST', token: meera }),
-      api(`/api/requests/${requestId}/accept`, { method: 'POST', token: karthik }),
+      api(`/api/requests/${requestId}/accept`, { method: 'POST', token: meera, body: CLAIM_BODY }),
+      api(`/api/requests/${requestId}/accept`, { method: 'POST', token: karthik, body: CLAIM_BODY }),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     const winner = a.status === 200 ? meera : karthik;
@@ -170,6 +171,11 @@ describe('Integration — Flows 2 → 8, volunteer pickup', () => {
     expect(donorCodes.body.pickupCode).toMatch(/^\d{6}$/);
     expect(donorCodes.body.deliveryCode).toBeUndefined();
 
+    // No photo of the item yet: the handoff is refused.
+    const noPhoto = await api(`/api/requests/${requestId}/verify-pickup`, { method: 'POST', token: winner, body: JSON.stringify({ code: donorCodes.body.pickupCode }) });
+    expect(noPhoto.status).toBe(403);
+    expect(noPhoto.body.rule).toBe('handoff-photo-required');
+    await takeHandoffPhoto(baseUrl, winner, requestId, 'pickup');
     expect(
       (await api(`/api/requests/${requestId}/verify-pickup`, { method: 'POST', token: winner, body: JSON.stringify({ code: '000000' }) })).status,
     ).toBe(400);
@@ -185,6 +191,7 @@ describe('Integration — Flows 2 → 8, volunteer pickup', () => {
 
     const before = store.getState().needItems.find((n) => n.id === needItemId)!.quantityReceived;
     const hoursBefore = store.getState().volunteerProfiles.find((v) => v.userId === store.getState().requests.find((r) => r.id === requestId)!.volunteerId)!.hours;
+    await takeHandoffPhoto(baseUrl, winner, requestId, 'delivery');
     const delivered = await api(`/api/requests/${requestId}/verify-delivery`, {
       method: 'POST',
       token: winner,

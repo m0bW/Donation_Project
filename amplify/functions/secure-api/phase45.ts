@@ -10,6 +10,7 @@ import type { Listing, Need, NeedItem, Organisation, Request as DonationRequest,
 import { claimRequestCond, reserveListingTx } from '../shared/atomic';
 import { schedulePickupTimeout } from './phase9';
 import { notifyUsers } from './usability';
+import { checkTripClaim, startTripLambda } from './tracking';
 import { type Caller, type ResolverEvent, firstIssue, getDataClient, listAll, requireGroup, unwrap } from '../shared/lambdaUtils';
 
 const cognito = new CognitoIdentityProviderClient({});
@@ -107,6 +108,8 @@ export async function reserveListingLambda(event: ResolverEvent, caller: Caller)
 export async function acceptDeliveryRequestLambda(event: ResolverEvent, caller: Caller) {
   requireGroup(caller, 'volunteer');
   const client = await getDataClient();
+  // Same rules as Cedar "location-consent-required" and "volunteer-under-review".
+  await checkTripClaim(client, caller, event.arguments.locationConsent);
   const profile = unwrap(await client.models.VolunteerProfile.get({ id: caller.sub }), 'Load volunteer profile');
   if (!profile?.adultConfirmed18Plus) throw new Error('Forbidden: 18+ volunteer enrolment is required.');
   if (!canVolunteerAcceptDeliveries(profile as unknown as VolunteerProfile)) {
@@ -136,6 +139,7 @@ export async function acceptDeliveryRequestLambda(event: ResolverEvent, caller: 
   await claimRequestCond(requestId, caller.sub, timeline, deadline);
   const { scheduleName } = await schedulePickupTimeout(requestId, caller.sub).catch(() => ({ scheduleName: undefined }));
   if (scheduleName) await client.models.Request.update({ id: requestId, timeoutScheduleName: scheduleName });
+  await startTripLambda(client, requestId, caller.sub);
   const org = unwrap(await client.models.Organisation.get({ id: request.orgId }), 'Load organisation');
   await notifyUsers(client, [request.donorId, org?.ownerId], {
     kind: 'claimed',

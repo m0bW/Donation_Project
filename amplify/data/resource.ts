@@ -165,8 +165,31 @@ const schema = a
         timeline: a.json(),
         pickupDeadline: a.string(),
         timeoutScheduleName: a.string(),
+        // Live tracking: the current trip (phase, last position, ETA, flags, handoff photos) and earlier
+        // trips by volunteers who handed it back. Positions themselves live in the Amazon Location tracker.
+        trip: a.json(),
+        pastTrips: a.json(),
       })
       .authorization((allow) => [allow.groups(['admin'])]),
+
+    // Exact pickup / drop-off spots ("user:<sub>" or "org:<id>"). Only the Lambdas and admins read
+    // them; volunteers see a pin only through their own trip.
+    PlacePin: a
+      .model({
+        lat: a.float().required(),
+        lng: a.float().required(),
+        source: a.enum(['geocode', 'manual']),
+        confirmedAt: a.string().required(),
+      })
+      .authorization((allow) => [allow.groups(['admin'])]),
+
+    // Sent after every trip change. It carries no position: subscribers re-read getTrip, which applies
+    // the per-role rules, so a subscription can never leak where someone is.
+    TripSignal: a.customType({
+      requestId: a.id().required(),
+      phase: a.string(),
+      at: a.string(),
+    }),
 
     Session: a
       .model({
@@ -380,14 +403,14 @@ const schema = a
 
     verifyPickupCode: a
       .mutation()
-      .arguments({ requestId: a.id().required(), code: a.string().required() })
+      .arguments({ requestId: a.id().required(), code: a.string().required(), lat: a.float(), lng: a.float(), accuracy: a.float() })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),
 
     verifyDeliveryCode: a
       .mutation()
-      .arguments({ requestId: a.id().required(), code: a.string().required() })
+      .arguments({ requestId: a.id().required(), code: a.string().required(), lat: a.float(), lng: a.float(), accuracy: a.float() })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),
@@ -435,7 +458,7 @@ const schema = a
 
     acceptDeliveryRequest: a
       .mutation()
-      .arguments({ requestId: a.id().required() })
+      .arguments({ requestId: a.id().required(), locationConsent: a.boolean() })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),
@@ -665,6 +688,84 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.group('admin')])
       .handler(a.handler.function(secureApi)),
+
+    // --- Live delivery tracking ------------------------------------------------------------
+    updateTripLocation: a
+      .mutation()
+      .arguments({ requestId: a.id().required(), points: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('volunteer')])
+      .handler(a.handler.function(secureApi)),
+
+    getTrip: a
+      .query()
+      .arguments({ requestId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    getTripTrail: a
+      .query()
+      .arguments({ requestId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    attachHandoffPhoto: a
+      .mutation()
+      .arguments({ requestId: a.id().required(), stage: a.string().required(), photoKey: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('volunteer')])
+      .handler(a.handler.function(secureApi)),
+
+    listLiveTrips: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.group('admin')])
+      .handler(a.handler.function(secureApi)),
+
+    resolveTripFlag: a
+      .mutation()
+      .arguments({ requestId: a.id().required(), flagId: a.string().required(), resolution: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('admin')])
+      .handler(a.handler.function(secureApi)),
+
+    setMyPin: a
+      .mutation()
+      .arguments({ lat: a.float().required(), lng: a.float().required(), source: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    setOrganisationPin: a
+      .mutation()
+      .arguments({ orgId: a.id().required(), lat: a.float().required(), lng: a.float().required(), source: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('organisation')])
+      .handler(a.handler.function(secureApi)),
+
+    geocodeAddress: a
+      .query()
+      .arguments({ address: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    // Called by the Lambdas (schema-level resource access); admins may call it for testing.
+    publishTripSignal: a
+      .mutation()
+      .arguments({ requestId: a.id().required(), phase: a.string(), at: a.string() })
+      .returns(a.ref('TripSignal'))
+      .authorization((allow) => [allow.group('admin')])
+      .handler(a.handler.custom({ entry: './publishTripSignal.js' })),
+
+    onTripSignal: a
+      .subscription()
+      .for(a.ref('publishTripSignal'))
+      .arguments({ requestId: a.id().required() })
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.custom({ entry: './onTripSignal.js' })),
 
     getImpactSummary: a
       .query()

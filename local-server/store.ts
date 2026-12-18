@@ -12,6 +12,7 @@ import {
 } from '../shared/seedData';
 import type {
   AppNotification,
+  LocationPoint,
   Booking,
   Certificate,
   Listing,
@@ -48,6 +49,8 @@ export interface DatabaseState {
   notifications: AppNotification[];
   passwordResets: PasswordReset[];
   emailVerifications: EmailVerification[];
+  /** Raw live-tracking positions, deleted after 30 days. */
+  locationPoints: LocationPoint[];
   reports: Report[];
 }
 
@@ -92,6 +95,7 @@ export function createInitialSeedState(): DatabaseState {
     notifications: [],
     passwordResets: [],
     emailVerifications: [],
+    locationPoints: [],
     reports: [],
   };
 }
@@ -108,7 +112,7 @@ function withAllCollections(parsed: Partial<DatabaseState>): DatabaseState {
   return state;
 }
 
-const SAFE_MEDIA_KEY = /^(listings\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+\.(jpg|png|webp)|certificates\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+\.(jpg|png|webp|pdf))$/;
+const SAFE_MEDIA_KEY = /^((listings|handoffs)\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+\.(jpg|png|webp)|certificates\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+\.(jpg|png|webp|pdf))$/;
 
 export function isSafeMediaKey(key: string): boolean {
   return SAFE_MEDIA_KEY.test(key);

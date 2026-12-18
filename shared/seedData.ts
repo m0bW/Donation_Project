@@ -6,7 +6,7 @@ const BASE_TIME = '2026-12-17T08:00:00.000Z';
 export const DEMO_USERS: User[] = [
   {
     id: 'demo-admin-1',
-    email: 'admin@sevasetu.local',
+    email: 'admin@capeofcare.local',
     roles: ['admin'],
     name: 'Local Admin (Demo)',
     area: 'Banjara Hills',
@@ -17,7 +17,7 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'demo-donor-1',
-    email: 'ananya.donor@sevasetu.local',
+    email: 'ananya.donor@capeofcare.local',
     roles: ['donor'],
     name: 'Ananya Rao',
     area: 'Jubilee Hills',
@@ -30,7 +30,7 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'demo-donor-vol-1',
-    email: 'karthik.dv@sevasetu.local',
+    email: 'karthik.dv@capeofcare.local',
     roles: ['donor', 'volunteer'],
     name: 'Karthik Reddy',
     area: 'Madhapur',
@@ -43,7 +43,7 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'demo-vol-2',
-    email: 'meera.vol@sevasetu.local',
+    email: 'meera.vol@capeofcare.local',
     roles: ['volunteer'],
     name: 'Meera Nair',
     area: 'Secunderabad',
@@ -55,7 +55,7 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'demo-vol-3',
-    email: 'rohit.vol@sevasetu.local',
+    email: 'rohit.vol@capeofcare.local',
     roles: ['volunteer'],
     name: 'Rohit Sharma',
     area: 'Gachibowli',
@@ -67,7 +67,7 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'demo-vol-4',
-    email: 'fatima.vol@sevasetu.local',
+    email: 'fatima.vol@capeofcare.local',
     roles: ['volunteer'],
     name: 'Fatima Begum',
     area: 'Kukatpally',
@@ -79,7 +79,7 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'demo-org-owner-1',
-    email: 'sneha.org@sevasetu.local',
+    email: 'sneha.org@capeofcare.local',
     roles: ['organisation'],
     name: 'Lakshmi Devi (Sneha Staff)',
     area: 'Madhapur',
@@ -91,7 +91,7 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'demo-org-owner-2',
-    email: 'asha.org@sevasetu.local',
+    email: 'asha.org@capeofcare.local',
     roles: ['organisation'],
     name: 'Suresh Babu (Asha Staff)',
     area: 'Secunderabad',
@@ -103,7 +103,7 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'demo-org-owner-3',
-    email: 'deccan.org@sevasetu.local',
+    email: 'deccan.org@capeofcare.local',
     roles: ['organisation'],
     name: 'Priya Menon (Deccan Staff)',
     area: 'Banjara Hills',

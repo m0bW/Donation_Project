@@ -6,7 +6,7 @@ import { MAX_CUSTODY_ATTEMPTS } from '../constants';
 export { MAX_CUSTODY_ATTEMPTS };
 export const DELIVERY_HOURS_CREDIT = 1;
 
-const DEV_FALLBACK_CUSTODY_SECRET = 'sevasetu-local-custody-secret-do-not-use-in-prod';
+const DEV_FALLBACK_CUSTODY_SECRET = 'capeofcare-local-custody-secret-do-not-use-in-prod';
 
 export function getCustodySecret(): string {
   if (process.env.NODE_ENV === 'production' && !process.env.CUSTODY_SECRET && !process.env.LOCAL_SESSION_SECRET) {

@@ -90,7 +90,7 @@ export function MyItemPage() {
     available: 'Listed. Homes nearby can see it and reserve it.',
     reserved: 'A home reserved it. See the delivery for the next step.',
     donated: 'Delivered. Thank you!',
-    removed: listing.removedReason === 'withdrawn' ? 'You withdrew this item.' : 'The SevaSetu team removed this item.',
+    removed: listing.removedReason === 'withdrawn' ? 'You withdrew this item.' : 'The Cape of Care team removed this item.',
     draft: 'Not listed yet.',
   };
 
@@ -179,7 +179,7 @@ export function MyItemPage() {
               <p className="mb-3 text-[15px] text-ink-700">
                 {listing.status === 'reserved'
                   ? 'The home and any volunteer will be told, and the delivery is cancelled.'
-                  : 'It disappears from SevaSetu. You can list it again later.'}
+                  : 'It disappears from Cape of Care. You can list it again later.'}
               </p>
               {confirming ? (
                 <div className="flex flex-wrap gap-2">

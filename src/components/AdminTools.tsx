@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import type { Report } from '../../shared/types';
-import { api, type AdminUserRow, type StuckHandoff } from '../lib/api';
+import { FLAG_LABELS, formatKm } from '../../shared/geo';
+import type { Report, TripPhase, TripPoint } from '../../shared/types';
+import { api, type AdminLiveTrip, type AdminUserRow, type StuckHandoff } from '../lib/api';
+import { LiveMap } from './LiveMap';
 import { Badge, Button, EmptyState, Notice, cx, inputClass } from './ui';
 
 type ReportRow = Report & { target: string; reporterName?: string };
@@ -197,7 +199,7 @@ export function StuckTab() {
               </Button>
             )}
             {h.status !== 'picked_up' && (
-              <Button size="sm" variant="danger" disabled={busy === h.id} onClick={() => act(h.id, () => api.cancelRequest(h.id, 'Cancelled by the SevaSetu team.'))}>
+              <Button size="sm" variant="danger" disabled={busy === h.id} onClick={() => act(h.id, () => api.cancelRequest(h.id, 'Cancelled by the Cape of Care team.'))}>
                 Cancel delivery
               </Button>
             )}
@@ -207,3 +209,132 @@ export function StuckTab() {
     </ul>
   );
 }
+
+/** Live deliveries: every trip on the road, plus finished ones whose warnings still need a look. */
+export function LiveTripsTab() {
+  const [rows, setRows] = useState<AdminLiveTrip[] | null>(null);
+  const [replay, setReplay] = useState<{ id: string; points: TripPoint[] } | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    api
+      .adminLive()
+      .then((r) => setRows(r.trips))
+      .catch(() => setRows([]));
+  }, []);
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 10_000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  const showReplay = async (id: string) => {
+    if (replay?.id === id) return setReplay(null);
+    const { points } = await api.getTrail(id);
+    setReplay({ id, points });
+  };
+
+  const resolve = async (requestId: string, flagId: string) => {
+    setBusy(flagId);
+    setError(null);
+    try {
+      await api.resolveTripFlag(requestId, flagId, notes[flagId] ?? '');
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not resolve.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (!rows) return null;
+  if (rows.length === 0) return <EmptyState title="No deliveries on the road">Trips appear here while a volunteer is carrying an item, and stay while any warning is open.</EmptyState>;
+  return (
+    <div className="space-y-4">
+      {error && <Notice tone="error">{error}</Notice>}
+      <ul className="space-y-4">
+        {rows.map((r) => {
+          const open = (r.trip.flags ?? []).filter((f) => !f.resolvedAt);
+          const seen = r.trip.lastSeenAt ? Math.floor((Date.now() - Date.parse(r.trip.lastSeenAt)) / 60_000) : null;
+          const active = r.trip.phase !== 'delivered' && r.trip.phase !== 'ended';
+          return (
+            <li key={r.requestId} className="rounded-[var(--radius-card)] bg-white p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap gap-2">
+                    <Badge tone={active ? 'neem' : 'neutral'}>{PHASE_LABEL[r.trip.phase]}</Badge>
+                    {open.length > 0 && <Badge tone="manjistha">{open.length} open warning{open.length === 1 ? '' : 's'}</Badge>}
+                  </div>
+                  <p className="type-heading mt-1 text-lg">{r.itemTitle}</p>
+                  <p className="text-sm text-ink-500">
+                    {r.volunteerName} carrying from {r.donorName} to {r.orgName}.
+                    {r.trip.etaMinutes !== undefined && active && ` About ${r.trip.etaMinutes} min to go.`}
+                    {seen !== null && active && ` Last location ${seen < 1 ? 'just now' : `${seen} min ago`}.`}
+                    {r.trip.distanceTravelledKm > 0 && ` ${formatKm(r.trip.distanceTravelledKm * 1000)} so far.`}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => void showReplay(r.requestId)}>
+                    {replay?.id === r.requestId ? 'Hide route' : 'Replay route'}
+                  </Button>
+                  <Link to={`/requests/${r.requestId}`} className="inline-flex h-9 items-center px-3 text-sm font-semibold text-neel-600">
+                    Open
+                  </Link>
+                </div>
+              </div>
+
+              {(replay?.id === r.requestId || (active && r.trip.position)) && (
+                <div className="mt-4">
+                  <LiveMap
+                    pickup={r.trip.pickupTarget}
+                    drop={r.trip.dropTarget}
+                    position={active ? r.trip.position : undefined}
+                    trail={replay?.id === r.requestId ? replay.points : undefined}
+                    label={`Route of ${r.itemTitle}`}
+                  />
+                  {replay?.id === r.requestId && <p className="mt-1 text-xs text-ink-500">{replay.points.length} recorded positions. Raw points are deleted after 30 days.</p>}
+                </div>
+              )}
+
+              {open.length > 0 && (
+                <ul className="mt-4 space-y-3 border-t border-wash-200 pt-4">
+                  {open.map((f) => (
+                    <li key={f.id} className="space-y-2">
+                      <p className="text-[15px]">
+                        <span className="font-semibold">{FLAG_LABELS[f.kind]}</span>
+                        {f.escalated && <span className="text-manjistha-700"> (escalated)</span>}: {f.detail}{' '}
+                        <span className="text-ink-500">{new Date(f.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+                      </p>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          className={inputClass}
+                          placeholder="What did you find? e.g. called the volunteer, battery died"
+                          value={notes[f.id] ?? ''}
+                          onChange={(e) => setNotes((n) => ({ ...n, [f.id]: e.target.value }))}
+                          aria-label="Resolution note"
+                        />
+                        <Button size="sm" loading={busy === f.id} disabled={(notes[f.id] ?? '').trim().length < 3} onClick={() => void resolve(r.requestId, f.id)}>
+                          Resolve
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+const PHASE_LABEL: Record<TripPhase, string> = {
+  to_pickup: 'Going to pickup',
+  at_pickup: 'At pickup',
+  to_home: 'Carrying to home',
+  arriving: 'Nearly there',
+  delivered: 'Delivered',
+  ended: 'Ended',
+};

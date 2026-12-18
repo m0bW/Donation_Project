@@ -1,3 +1,4 @@
+import { endTrip } from '../tracking';
 import type { Express, Response } from 'express';
 import { CATEGORY_LABELS } from '../../shared/constants';
 import { cancelRequestSchema, respondToOfferSchema, updateListingSchema } from '../../shared/schemas';
@@ -34,6 +35,7 @@ export function cancelRequestRecord(
   const item = state.needItems.find((n) => n.id === r.needItemId);
   r.status = 'cancelled';
   r.pickupDeadline = undefined;
+  endTrip(store, r, 'ended');
   r.timeline.push({ status: 'cancelled', at: new Date().toISOString(), actorRole, note: reason });
   if (listing && listing.status === 'reserved' && listingBackTo === 'available') listing.status = 'available';
   if (item && listing) item.quantityPledged = Math.max(item.quantityReceived, item.quantityPledged - listing.quantity);
@@ -91,7 +93,7 @@ export function registerManageRoutes(app: Express, store: LocalStore) {
     if (r.status !== 'pending' && r.status !== 'accepted') {
       return fail(res, 409, r.status === 'picked_up' ? 'The item is already on its way; it can no longer be cancelled.' : `This handoff is already ${r.status}.`);
     }
-    const who = role === 'donor' ? 'The donor' : role === 'admin' ? 'The SevaSetu team' : 'The home';
+    const who = role === 'donor' ? 'The donor' : role === 'admin' ? 'The Cape of Care team' : 'The home';
     cancelRequestRecord(store, r, user, role, parsed.data.reason ? `${who} cancelled: ${parsed.data.reason}` : `${who} cancelled the handoff.`);
     res.json({ ok: true });
   });
@@ -102,6 +104,7 @@ export function registerManageRoutes(app: Express, store: LocalStore) {
     const r = state.requests.find((x) => x.id === req.params.id);
     if (!r || r.volunteerId !== user.id) return fail(res, 404, 'Pickup not found.');
     if (r.status !== 'accepted') return fail(res, 409, 'Only pickups you have not collected yet can be handed back.');
+    endTrip(store, r, 'ended');
     r.status = 'pending';
     r.volunteerId = undefined;
     r.pickupDeadline = undefined;
