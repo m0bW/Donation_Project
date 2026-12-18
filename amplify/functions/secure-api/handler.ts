@@ -12,9 +12,19 @@ import {
   createNeedSchema,
   createOrganisationSchema,
   reviewOrganisationSchema,
+  sendMessageSchema,
   updateNeedItemSchema,
   updateSelfRolesSchema,
+  verifyCodeSchema,
 } from '../../../shared/schemas';
+import {
+  DELIVERY_HOURS_CREDIT,
+  MAX_CUSTODY_ATTEMPTS,
+  deriveCustodyCode,
+  getCustodySecret,
+  initCustodyHashes,
+  verifyCustodyCodeHash,
+} from '../../../shared/server/custody';
 import {
   type Caller,
   type DataClient,
@@ -310,6 +320,263 @@ async function createListingSecure(event: ResolverEvent, caller: Caller) {
   return listing;
 }
 
+// --- Flows 6 & 7: Chain of custody, participant-only chat & address reveal ---
+
+type ParticipantRole = 'donor' | 'volunteer' | 'organisation';
+
+async function loadParticipantContext(client: DataClient, requestId: string, callerSub: string) {
+  const reqRecord = unwrap(await client.models.Request.get({ id: requestId }), 'Load request');
+  if (!reqRecord) throw new Error('Request not found.');
+  const org = unwrap(await client.models.Organisation.get({ id: reqRecord.orgId }), 'Load organisation');
+
+  let role: ParticipantRole | null = null;
+  if (callerSub === reqRecord.donorId) role = 'donor';
+  else if (org && callerSub === org.ownerId) role = 'organisation';
+  else if (reqRecord.volunteerId && callerSub === reqRecord.volunteerId) role = 'volunteer';
+
+  if (!role) throw new Error('Forbidden: only participants on this request can access it.');
+  return { reqRecord, org, role };
+}
+
+interface LambdaRequestRow {
+  id: string;
+  listingId: string;
+  needItemId: string;
+  orgId: string;
+  donorId: string;
+  delivery?: string | null;
+  volunteerId?: string | null;
+  status?: string | null;
+  codeSalt?: string | null;
+  pickupCodeHash?: string | null;
+  deliveryCodeHash?: string | null;
+  attempts: number;
+  timeline?: unknown;
+}
+
+async function ensureLambdaCustodyInit(client: DataClient, reqRecord: LambdaRequestRow) {
+  const delivery = reqRecord.delivery === 'donor' ? 'donor' : 'volunteer';
+  if (reqRecord.codeSalt && reqRecord.deliveryCodeHash && (delivery !== 'volunteer' || reqRecord.pickupCodeHash)) {
+    return reqRecord;
+  }
+  const init = initCustodyHashes(reqRecord.id, delivery, getCustodySecret());
+  return unwrap(
+    await client.models.Request.update({
+      id: reqRecord.id,
+      codeSalt: init.codeSalt,
+      deliveryCodeHash: init.deliveryCodeHash,
+      ...(init.pickupCodeHash ? { pickupCodeHash: init.pickupCodeHash } : {}),
+      attempts: reqRecord.attempts ?? 0,
+    }),
+    'Initialize custody codes',
+  );
+}
+
+async function getRequestDetailLambda(event: ResolverEvent, caller: Caller) {
+  const client = await getDataClient();
+  const requestId = String(event.arguments.requestId ?? '');
+  const { reqRecord, org, role } = await loadParticipantContext(client, requestId, caller.sub);
+  const listing = unwrap(await client.models.Listing.get({ id: reqRecord.listingId }), 'Load listing');
+  const needItem = unwrap(await client.models.NeedItem.get({ id: reqRecord.needItemId }), 'Load need item');
+
+  const canSeeAddress =
+    caller.sub === reqRecord.donorId ||
+    (caller.sub === reqRecord.volunteerId &&
+      reqRecord.delivery === 'volunteer' &&
+      (reqRecord.status === 'accepted' || reqRecord.status === 'picked_up'));
+
+  const priv = canSeeAddress
+    ? unwrap(await client.models.ListingPrivate.get({ id: reqRecord.listingId }), 'Load private address')
+    : null;
+
+  return {
+    id: reqRecord.id,
+    listingId: reqRecord.listingId,
+    needItemId: reqRecord.needItemId,
+    orgId: reqRecord.orgId,
+    donorId: reqRecord.donorId,
+    volunteerId: reqRecord.volunteerId ?? undefined,
+    delivery: reqRecord.delivery,
+    status: reqRecord.status,
+    attempts: reqRecord.attempts,
+    attemptsRemaining: Math.max(0, MAX_CUSTODY_ATTEMPTS - reqRecord.attempts),
+    locked: reqRecord.attempts >= MAX_CUSTODY_ATTEMPTS,
+    timeline: reqRecord.timeline ?? [],
+    viewerRole: role,
+    listingTitle: listing?.title ?? 'Donated item',
+    listingArea: listing?.area ?? 'Hyderabad',
+    orgName: org?.name ?? 'Organisation',
+    orgArea: org?.area ?? 'Hyderabad',
+    orgAddress: org?.address ?? '',
+    needItem,
+    ...(priv ? { donorAddressPrivate: priv.addressPrivate, donorLat: priv.lat, donorLng: priv.lng } : {}),
+  };
+}
+
+async function getRequestCodesLambda(event: ResolverEvent, caller: Caller) {
+  const client = await getDataClient();
+  const requestId = String(event.arguments.requestId ?? '');
+  const { reqRecord, role } = await loadParticipantContext(client, requestId, caller.sub);
+  const ensured = (await ensureLambdaCustodyInit(client, reqRecord)) ?? reqRecord;
+
+  const secret = getCustodySecret();
+  const out: { pickupCode?: string; deliveryCode?: string; locked: boolean; attemptsRemaining: number } = {
+    locked: ensured.attempts >= MAX_CUSTODY_ATTEMPTS,
+    attemptsRemaining: Math.max(0, MAX_CUSTODY_ATTEMPTS - ensured.attempts),
+  };
+
+  if (ensured.codeSalt) {
+    if (ensured.delivery === 'volunteer') {
+      if (role === 'donor' && ensured.status === 'accepted') {
+        out.pickupCode = deriveCustodyCode(secret, ensured.id, ensured.codeSalt, 'pickup');
+      }
+      if (role === 'organisation' && (ensured.status === 'accepted' || ensured.status === 'picked_up')) {
+        out.deliveryCode = deriveCustodyCode(secret, ensured.id, ensured.codeSalt, 'delivery');
+      }
+    } else if (role === 'organisation' && (ensured.status === 'pending' || ensured.status === 'accepted')) {
+      out.deliveryCode = deriveCustodyCode(secret, ensured.id, ensured.codeSalt, 'delivery');
+    }
+  }
+  return out;
+}
+
+async function verifyPickupCodeLambda(event: ResolverEvent, caller: Caller) {
+  const parsed = verifyCodeSchema.safeParse({ code: event.arguments.code });
+  if (!parsed.success) throw new Error(firstIssue(parsed.error, 'Enter a 6-digit code.'));
+
+  const client = await getDataClient();
+  const requestId = String(event.arguments.requestId ?? '');
+  const reqRecord = unwrap(await client.models.Request.get({ id: requestId }), 'Load request');
+  if (!reqRecord) throw new Error('Request not found.');
+  if (reqRecord.delivery !== 'volunteer') throw new Error('Self-delivery does not use a pickup code.');
+  if (reqRecord.volunteerId !== caller.sub) throw new Error('Forbidden: only the assigned volunteer can verify pickup.');
+  if (reqRecord.status !== 'accepted') throw new Error(`Cannot verify pickup in status '${reqRecord.status}'.`);
+  if (reqRecord.attempts >= MAX_CUSTODY_ATTEMPTS) throw new Error('Maximum 5 verification attempts reached.');
+
+  const ensured = (await ensureLambdaCustodyInit(client, reqRecord)) ?? reqRecord;
+  const ok =
+    Boolean(ensured.codeSalt && ensured.pickupCodeHash) &&
+    verifyCustodyCodeHash(ensured.codeSalt!, 'pickup', parsed.data.code, ensured.pickupCodeHash!);
+
+  if (!ok) {
+    await client.models.Request.update({ id: ensured.id, attempts: ensured.attempts + 1 });
+    throw new Error('Incorrect pickup code.');
+  }
+
+  const timeline = Array.isArray(ensured.timeline) ? [...ensured.timeline] : [];
+  timeline.push({ status: 'picked_up', at: new Date().toISOString(), actorRole: 'volunteer' });
+
+  return unwrap(
+    await client.models.Request.update({
+      id: ensured.id,
+      status: 'picked_up',
+      attempts: 0,
+      timeline: JSON.stringify(timeline),
+    }),
+    'Confirm pickup',
+  );
+}
+
+async function verifyDeliveryCodeLambda(event: ResolverEvent, caller: Caller) {
+  const parsed = verifyCodeSchema.safeParse({ code: event.arguments.code });
+  if (!parsed.success) throw new Error(firstIssue(parsed.error, 'Enter a 6-digit code.'));
+
+  const client = await getDataClient();
+  const requestId = String(event.arguments.requestId ?? '');
+  const reqRecord = unwrap(await client.models.Request.get({ id: requestId }), 'Load request');
+  if (!reqRecord) throw new Error('Request not found.');
+
+  if (reqRecord.delivery === 'volunteer') {
+    if (reqRecord.volunteerId !== caller.sub) throw new Error('Forbidden: only the assigned volunteer can confirm delivery.');
+    if (reqRecord.status !== 'picked_up') throw new Error('Verify pickup code first.');
+  } else {
+    if (reqRecord.donorId !== caller.sub) throw new Error('Forbidden: only the donor can confirm self-delivery.');
+    if (reqRecord.status !== 'pending' && reqRecord.status !== 'accepted') throw new Error('Invalid status for delivery.');
+  }
+  if (reqRecord.attempts >= MAX_CUSTODY_ATTEMPTS) throw new Error('Maximum 5 verification attempts reached.');
+
+  const ensured = (await ensureLambdaCustodyInit(client, reqRecord)) ?? reqRecord;
+  const ok =
+    Boolean(ensured.codeSalt && ensured.deliveryCodeHash) &&
+    verifyCustodyCodeHash(ensured.codeSalt!, 'delivery', parsed.data.code, ensured.deliveryCodeHash!);
+
+  if (!ok) {
+    await client.models.Request.update({ id: ensured.id, attempts: ensured.attempts + 1 });
+    throw new Error('Incorrect delivery code.');
+  }
+
+  const timeline = Array.isArray(ensured.timeline) ? [...ensured.timeline] : [];
+  timeline.push({
+    status: 'delivered',
+    at: new Date().toISOString(),
+    actorRole: ensured.delivery === 'volunteer' ? 'volunteer' : 'donor',
+  });
+
+  const updated = unwrap(
+    await client.models.Request.update({
+      id: ensured.id,
+      status: 'delivered',
+      attempts: 0,
+      timeline: JSON.stringify(timeline),
+    }),
+    'Confirm delivery',
+  );
+
+  const listing = unwrap(await client.models.Listing.get({ id: ensured.listingId }), 'Load listing');
+  if (listing) {
+    await client.models.Listing.update({ id: listing.id, status: 'donated' });
+  }
+  const qty = listing?.quantity ?? 1;
+  const needItem = unwrap(await client.models.NeedItem.get({ id: ensured.needItemId }), 'Load need item');
+  if (needItem) {
+    const nextReceived = needItem.quantityReceived + qty;
+    await client.models.NeedItem.update({
+      id: needItem.id,
+      quantityReceived: nextReceived,
+      quantityPledged: Math.max(needItem.quantityPledged, nextReceived),
+    });
+  }
+  if (ensured.delivery === 'volunteer' && ensured.volunteerId) {
+    const vp = unwrap(await client.models.VolunteerProfile.get({ id: ensured.volunteerId }), 'Load volunteer');
+    if (vp) {
+      await client.models.VolunteerProfile.update({ id: vp.id, hours: vp.hours + DELIVERY_HOURS_CREDIT });
+    }
+  }
+
+  return updated;
+}
+
+async function listRequestMessagesLambda(event: ResolverEvent, caller: Caller) {
+  const client = await getDataClient();
+  const requestId = String(event.arguments.requestId ?? '');
+  await loadParticipantContext(client, requestId, caller.sub);
+  const messages = unwrap(
+    await client.models.Message.list({ filter: { requestId: { eq: requestId } } }),
+    'List messages',
+  );
+  return [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+async function sendRequestMessageLambda(event: ResolverEvent, caller: Caller) {
+  const parsed = sendMessageSchema.safeParse({ text: event.arguments.text });
+  if (!parsed.success) throw new Error(firstIssue(parsed.error, 'Invalid message.'));
+  const client = await getDataClient();
+  const requestId = String(event.arguments.requestId ?? '');
+  const { reqRecord, role } = await loadParticipantContext(client, requestId, caller.sub);
+  if (reqRecord.status === 'cancelled') throw new Error('Request is cancelled.');
+
+  return unwrap(
+    await client.models.Message.create({
+      requestId,
+      senderId: caller.sub,
+      senderRole: role,
+      text: parsed.data.text,
+      createdAt: new Date().toISOString(),
+    }),
+    'Send message',
+  );
+}
+
 // --- Public ------------------------------------------------------------------------------
 
 async function verifyCertificate(event: ResolverEvent) {
@@ -337,6 +604,25 @@ export const handler = async (event: ResolverEvent) => {
       return updateNeedItemSecure(event, getCaller(event));
     case 'createListingSecure':
       return createListingSecure(event, getCaller(event));
+    case 'listMyRequests': {
+      const caller = getCaller(event);
+      const client = await getDataClient();
+      const all = unwrap(await client.models.Request.list(), 'List requests');
+      const mine = all.filter((r) => r.donorId === caller.sub || r.volunteerId === caller.sub);
+      return mine;
+    }
+    case 'getRequestDetail':
+      return getRequestDetailLambda(event, getCaller(event));
+    case 'getRequestCodes':
+      return getRequestCodesLambda(event, getCaller(event));
+    case 'verifyPickupCode':
+      return verifyPickupCodeLambda(event, getCaller(event));
+    case 'verifyDeliveryCode':
+      return verifyDeliveryCodeLambda(event, getCaller(event));
+    case 'listRequestMessages':
+      return listRequestMessagesLambda(event, getCaller(event));
+    case 'sendRequestMessage':
+      return sendRequestMessageLambda(event, getCaller(event));
     default:
       throw new Error(`Unknown operation ${event.info.fieldName}`);
   }

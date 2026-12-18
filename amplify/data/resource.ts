@@ -141,6 +141,7 @@ const schema = a
         deliveryCodeHash: a.string(),
         codeSalt: a.string(),
         attempts: a.integer().required(),
+        timeline: a.json(),
       })
       .authorization((allow) => [allow.groups(['admin'])]),
 
@@ -292,6 +293,55 @@ const schema = a
       .arguments({ id: a.id().required() })
       .returns(a.ref('CertificateVerification'))
       .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    // --- Flows 6 & 7: Chain of custody, participant-only chat & address reveal ---
+    listMyRequests: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    getRequestDetail: a
+      .query()
+      .arguments({ requestId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    getRequestCodes: a
+      .query()
+      .arguments({ requestId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    verifyPickupCode: a
+      .mutation()
+      .arguments({ requestId: a.id().required(), code: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    verifyDeliveryCode: a
+      .mutation()
+      .arguments({ requestId: a.id().required(), code: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    listRequestMessages: a
+      .query()
+      .arguments({ requestId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    sendRequestMessage: a
+      .mutation()
+      .arguments({ requestId: a.id().required(), text: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),
   })
   .authorization((allow) => [allow.resource(secureApi), allow.resource(aiAssist).to(['query'])]);
