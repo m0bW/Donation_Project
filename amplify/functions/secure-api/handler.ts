@@ -55,6 +55,7 @@ import {
   updateTripLocationLambda,
   withoutTrip,
 } from './tracking';
+import { getMeLambda, getRequestDetailViewLambda, listListingsViewLambda, listMyRequestDetailsLambda } from './views';
 import {
   acceptDeliveryRequestLambda,
   listDeliveryFeedLambda,
@@ -774,18 +775,14 @@ export const handler = async (event: ResolverEvent) => {
       return updateNeedItemSecure(event, getCaller(event));
     case 'createListingSecure':
       return createListingSecure(event, getCaller(event));
-    case 'listMyRequests': {
-      // Donor, assigned volunteer AND the owning organisation all see the request (all pages).
-      const caller = getCaller(event);
-      const client = await getDataClient();
-      const [all, orgs] = await Promise.all([
-        listAll((nextToken) => client.models.Request.list({ limit: 500, nextToken }), 'List requests'),
-        listAll((nextToken) => client.models.Organisation.list({ filter: { ownerId: { eq: caller.sub } }, limit: 500, nextToken }), 'List organisations'),
-      ]);
-      const myOrgIds = new Set(orgs.map((o) => o.id));
-      // Trip data (positions) only goes out through getTrip, which applies the per-role rules.
-      return all.filter((r) => r.donorId === caller.sub || r.volunteerId === caller.sub || myOrgIds.has(r.orgId)).map(withoutTrip);
-    }
+    case 'listMyRequests':
+      // Donor, assigned volunteer and the owning home all see the request. The trip inside each one has
+      // already been filtered by the per-role rules (getTrip).
+      return listMyRequestDetailsLambda(getCaller(event));
+    case 'getMe':
+      return getMeLambda(event, getCaller(event));
+    case 'listListingsView':
+      return listListingsViewLambda(event, event.identity && (event.identity as { sub?: string }).sub ? getCaller(event) : null);
     case 'updateVolunteerProfile':
       return updateVolunteerProfileLambda(event, getCaller(event));
     case 'reserveListing':
@@ -853,7 +850,7 @@ export const handler = async (event: ResolverEvent) => {
     case 'listSessionBookings':
       return listSessionBookingsLambda(event, getCaller(event));
     case 'getRequestDetail':
-      return getRequestDetailLambda(event, getCaller(event));
+      return getRequestDetailViewLambda(event, getCaller(event));
     case 'getRequestCodes':
       return getRequestCodesLambda(event, getCaller(event));
     case 'verifyPickupCode':

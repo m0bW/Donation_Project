@@ -8,7 +8,7 @@ import { useTripSharing } from '../lib/useTripSharing';
 import { RequestChat } from '../components/RequestChat';
 import { Badge, Button, EmptyState, Notice, PageHeader, Panel, SetuBar, Spinner, inputClass } from '../components/ui';
 import { ReportButton } from '../components/chrome';
-import { api } from '../lib/api';
+import { api, watchTrip } from '../lib/api';
 import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 import { slotLabel } from '../components/cards';
@@ -120,13 +120,19 @@ export function RequestDetailPage() {
         startFallback();
       });
 
+    // On AWS the trip subscription says when something moved; the trip view itself is re-read.
+    const stopWatching = watchTrip(id, () => {
+      api.getTrip(id).then((r) => setTrip(r.trip)).catch(() => undefined);
+    });
+
     return () => {
       cancelled = true;
       setLive(false);
       source?.close();
+      stopWatching();
       if (fallbackTimer) clearInterval(fallbackTimer);
     };
-  }, [id, user?.id, Boolean(request), loadAll]);
+  }, [id, user?.id, Boolean(request), loadAll, setTrip]);
 
   if (!user) {
     return (

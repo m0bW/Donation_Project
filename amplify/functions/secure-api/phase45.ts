@@ -2,6 +2,7 @@
  * Flows 4-5 on AWS: volunteer enrolment, atomic reservation, atomic claim, matched delivery feed.
  * Same rules as local-server/requests.ts and local-server/routes/requests.ts.
  */
+import { publicListing } from './views';
 import { AdminAddUserToGroupCommand, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { HYDERABAD_LOCALITIES } from '../../../shared/constants';
 import { buildDeliveryFeed, canVolunteerAcceptDeliveries } from '../../../shared/requests';
@@ -123,6 +124,16 @@ export async function acceptDeliveryRequestLambda(event: ResolverEvent, caller: 
   if (!approvals.some((a) => a.status === 'approved')) {
     throw new Error('Forbidden: a partner home must see your photo ID in person before your first pickup.');
   }
+  // Same rule as Cedar "new-volunteer-limit": one pickup at a time until 2 deliveries or 4 confirmed hours.
+  const carried = await listAll(
+    (t) => client.models.Request.list({ filter: { volunteerId: { eq: caller.sub } }, limit: 500, nextToken: t }),
+    'List my pickups',
+  );
+  const delivered = carried.filter((r) => r.status === 'delivered').length;
+  const active = carried.filter((r) => r.status === 'accepted' || r.status === 'picked_up').length;
+  if (delivered < 2 && Math.floor(profile.hours ?? 0) < 4 && active >= 1) {
+    throw new Error('Forbidden: new volunteers carry one item at a time. Deliver your current pickup first.');
+  }
   const requestId = String(event.arguments.requestId ?? '');
   const request = unwrap(await client.models.Request.get({ id: requestId }), 'Load request');
   if (!request) throw new Error('Delivery request not found.');
@@ -158,7 +169,7 @@ export async function listDeliveryFeedLambda(event: ResolverEvent, caller: Calle
   ]);
   if (!user || !profile?.adultConfirmed18Plus) throw new Error('Complete 18+ volunteer enrolment first.');
   if (!canVolunteerAcceptDeliveries(profile as unknown as VolunteerProfile)) {
-    return { eligibleForDelivery: false, items: [] };
+    return { eligibleForDelivery: false, volunteerArea: user.area, freeSlots: profile.freeSlots, items: [] };
   }
   const [requests, listings, needs, needItems, organisations] = await Promise.all([
     listAll((t) => client.models.Request.list({ filter: { status: { eq: 'pending' } }, limit: 500, nextToken: t }), 'List requests'),
@@ -177,5 +188,8 @@ export async function listDeliveryFeedLambda(event: ResolverEvent, caller: Calle
     organisations: organisations as unknown as Organisation[],
     includeUnmatched: event.arguments.showAll === true,
   });
-  return { eligibleForDelivery: true, items };
+  const withPhotos = await Promise.all(
+    items.map(async (item) => ({ ...item, listing: await publicListing(item.listing as unknown as Parameters<typeof publicListing>[0]) })),
+  );
+  return { eligibleForDelivery: true, volunteerArea: user.area, freeSlots: profile.freeSlots, items: withPhotos };
 }

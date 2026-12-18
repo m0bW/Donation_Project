@@ -9,7 +9,9 @@ frontend:
   phases:
     build:
       commands:
-        - npm run build
+        # The backend phase wrote amplify_outputs.json; the website reads it at start-up.
+        - cp amplify_outputs.json public/amplify_outputs.json
+        - VITE_RUNTIME_MODE=aws npm run build
   artifacts:
     baseDirectory: dist
     files:

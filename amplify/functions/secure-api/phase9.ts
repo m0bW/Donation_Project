@@ -49,6 +49,7 @@ export async function createSessionLambda(event: ResolverEvent, caller: Caller) 
       hours: parsed.data.hours,
       seats: parsed.data.seats,
       seatsBooked: 0,
+      description: parsed.data.description || undefined,
     }),
     'Create session',
   );
@@ -139,9 +140,29 @@ export async function listSessionsLambda(event: ResolverEvent, caller: Caller | 
   const mine = event.arguments.scope === 'mine' && caller;
   const myOrgIds = new Set(orgs.filter((o) => caller && o.ownerId === caller.sub).map((o) => o.id));
   const approved = new Set(orgs.filter((o) => o.status === 'approved').map((o) => o.id));
+  // The viewer's own bookings and approvals, so each session shows "Booked" / "Waiting for approval".
+  const [myBookings, myApprovals] = caller
+    ? await Promise.all([
+        listAll((t) => client.models.Booking.list({ filter: { userId: { eq: caller.sub } }, limit: 500, nextToken: t }), 'List my bookings'),
+        listAll((t) => client.models.VolunteerApproval.list({ filter: { userId: { eq: caller.sub } }, limit: 500, nextToken: t }), 'List my approvals'),
+      ])
+    : [[], []];
+  // Same view as the local server (presentSession in local-server/routes/sessions.ts).
   return sessions
-    .filter((s) => (mine ? myOrgIds.has(s.orgId) : approved.has(s.orgId) && new Date(s.startsAt).getTime() > Date.now()))
-    .map((s) => ({ ...s, seatsLeft: Math.max(0, s.seats - s.seatsBooked), orgName: orgs.find((o) => o.id === s.orgId)?.name }));
+    .filter((s) => (mine ? myOrgIds.has(s.orgId) : approved.has(s.orgId) && new Date(s.startsAt).getTime() > Date.now() - 6 * 3600_000))
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+    .map((s) => {
+      const org = orgs.find((o) => o.id === s.orgId);
+      return {
+        ...s,
+        orgName: org?.name ?? 'Organisation',
+        orgArea: org?.area ?? 'Hyderabad',
+        seatsLeft: Math.max(0, s.seats - s.seatsBooked),
+        started: new Date(s.startsAt).getTime() <= Date.now(),
+        myBooking: myBookings.find((b) => b.sessionId === s.id && b.status !== 'cancelled') ?? null,
+        myApprovalStatus: myApprovals.find((a) => a.orgId === s.orgId)?.status ?? null,
+      };
+    });
 }
 
 export async function issueCertificateLambda(caller: Caller) {
@@ -232,7 +253,25 @@ export async function listVolunteerApprovalsLambda(caller: Caller) {
     listAll((t) => client.models.Organisation.list({ filter: { ownerId: { eq: caller.sub } }, limit: 500, nextToken: t }), 'List organisations'),
   ]);
   const mine = new Set(orgs.map((o) => o.id));
-  return approvals.filter((a) => a.userId === caller.sub || mine.has(a.orgId));
+  const visible = approvals.filter((a) => a.userId === caller.sub || mine.has(a.orgId));
+  // Names, skills and hours so a home can decide (same view as the local server).
+  return Promise.all(
+    visible.map(async (a) => {
+      const [vol, vp, org] = await Promise.all([
+        client.models.User.get({ id: a.userId }).then((r) => unwrap(r, 'Load volunteer')),
+        client.models.VolunteerProfile.get({ id: a.userId }).then((r) => unwrap(r, 'Load volunteer profile')),
+        client.models.Organisation.get({ id: a.orgId }).then((r) => unwrap(r, 'Load organisation')),
+      ]);
+      return {
+        ...a,
+        orgName: org?.name,
+        volunteerName: vol?.name,
+        volunteerArea: vol?.area,
+        volunteerSkills: vp?.skills ?? [],
+        volunteerHours: vp?.hours ?? 0,
+      };
+    }),
+  );
 }
 
 /** Bookings for one session, visible only to the home running it. */
@@ -242,5 +281,11 @@ export async function listSessionBookingsLambda(event: ResolverEvent, caller: Ca
   if (!session) throw new Error('Session not found.');
   const org = unwrap(await client.models.Organisation.get({ id: session.orgId }), 'Load organisation');
   if (!org || org.ownerId !== caller.sub) throw new Error('Forbidden: only the home running this session can see its bookings.');
-  return listAll((t) => client.models.Booking.list({ filter: { sessionId: { eq: session.id } }, limit: 500, nextToken: t }), 'List bookings');
+  const bookings = await listAll((t) => client.models.Booking.list({ filter: { sessionId: { eq: session.id } }, limit: 500, nextToken: t }), 'List bookings');
+  return Promise.all(
+    bookings.map(async (b) => ({
+      ...b,
+      volunteerName: unwrap(await client.models.User.get({ id: b.userId }), 'Load volunteer')?.name ?? 'Volunteer',
+    })),
+  );
 }

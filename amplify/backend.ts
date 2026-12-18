@@ -33,6 +33,18 @@ export const backend = defineBackend({
 const bucket = backend.storage.resources.bucket;
 const userPool = backend.auth.resources.userPool;
 
+// Same password rule as the app's own forms (shared/schemas.ts): at least 8 characters.
+backend.auth.resources.cfnResources.cfnUserPool.policies = {
+  passwordPolicy: {
+    minimumLength: 8,
+    requireLowercase: false,
+    requireUppercase: false,
+    requireNumbers: false,
+    requireSymbols: false,
+    temporaryPasswordValidityDays: 7,
+  },
+};
+
 // secure-api: manage only the self-assignable groups, and read photo moderation tags.
 const secureLambda = backend.secureApi.resources.lambda;
 backend.secureApi.addEnvironment('USER_POOL_ID', userPool.userPoolId);
@@ -46,6 +58,13 @@ secureLambda.addToRolePolicy(
 secureLambda.addToRolePolicy(
   new PolicyStatement({
     actions: ['s3:GetObjectTagging'],
+    resources: [`${bucket.bucketArn}/listings/*`],
+  }),
+);
+// secure-api: short-lived links to listing photos (photos are private; views.ts signs them).
+secureLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['s3:GetObject'],
     resources: [`${bucket.bucketArn}/listings/*`],
   }),
 );
