@@ -86,12 +86,12 @@ export function registerManageRoutes(app: Express, store: LocalStore) {
     const user = req.currentUser!;
     const r = state.requests.find((x) => x.id === req.params.id);
     if (!r) return fail(res, 404, 'Request not found.');
-    const role = user.id === r.donorId ? 'donor' : user.id === ownerOf(state, r.orgId) ? 'organisation' : null;
+    const role = user.id === r.donorId ? 'donor' : user.id === ownerOf(state, r.orgId) ? 'organisation' : user.roles.includes('admin') ? 'admin' : null;
     if (!role) return fail(res, 403, 'Only the donor or the receiving home can cancel this handoff.');
     if (r.status !== 'pending' && r.status !== 'accepted') {
       return fail(res, 409, r.status === 'picked_up' ? 'The item is already on its way; it can no longer be cancelled.' : `This handoff is already ${r.status}.`);
     }
-    const who = role === 'donor' ? 'The donor' : 'The home';
+    const who = role === 'donor' ? 'The donor' : role === 'admin' ? 'The SevaSetu team' : 'The home';
     cancelRequestRecord(store, r, user, role, parsed.data.reason ? `${who} cancelled: ${parsed.data.reason}` : `${who} cancelled the handoff.`);
     res.json({ ok: true });
   });

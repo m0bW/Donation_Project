@@ -70,7 +70,7 @@ export function attachAuthMiddleware(store: LocalStore) {
       if (payload) {
         const user = store.getState().users.find((u) => u.id === payload.sub);
         const revoked = user?.passwordChangedAt && (payload.iat ?? 0) < new Date(user.passwordChangedAt).getTime();
-        if (user && !revoked) {
+        if (user && !revoked && !user.suspended) {
           req.currentUser = user;
         }
       }

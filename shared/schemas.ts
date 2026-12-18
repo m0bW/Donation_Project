@@ -275,3 +275,14 @@ export const updateListingSchema = listingDraftSchema
 export const cancelRequestSchema = z.object({ reason: z.string().trim().max(200).optional() });
 
 export const respondToOfferSchema = z.object({ accept: z.boolean() });
+
+// --- Admin tools ---
+export const createReportSchema = z.object({
+  targetType: z.enum(['listing', 'need', 'message', 'user', 'organisation']),
+  targetId: z.string().min(1),
+  reason: z.string().trim().min(5, 'Say briefly what is wrong (at least 5 characters).').max(300),
+});
+
+export const resolveReportSchema = z.object({ action: z.enum(['remove', 'dismiss']) });
+
+export const suspendUserSchema = z.object({ suspended: z.boolean() });

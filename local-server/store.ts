@@ -21,6 +21,7 @@ import type {
   NeedItem,
   Organisation,
   PasswordReset,
+  Report,
   Request as DonationRequest,
   Session,
   User,
@@ -45,6 +46,7 @@ export interface DatabaseState {
   media: MediaAsset[];
   notifications: AppNotification[];
   passwordResets: PasswordReset[];
+  reports: Report[];
 }
 
 export function hashPassword(password: string): string {
@@ -87,6 +89,7 @@ export function createInitialSeedState(): DatabaseState {
     media: [],
     notifications: [],
     passwordResets: [],
+    reports: [],
   };
 }
 

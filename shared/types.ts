@@ -23,6 +23,8 @@ export interface User {
   createdAt: string;
   /** Sessions issued before this time are rejected (set when the password changes). */
   passwordChangedAt?: string;
+  /** Set by an admin: the account can't sign in or act. */
+  suspended?: boolean;
 }
 
 export type PublicUserView = Omit<User, 'addressPrivate' | 'lat' | 'lng'>;
@@ -262,7 +264,8 @@ export type NotificationKind =
   | 'message'
   | 'approval_requested'
   | 'approval_reviewed'
-  | 'hours_confirmed';
+  | 'hours_confirmed'
+  | 'report_resolved';
 
 export interface AppNotification {
   id: string;
@@ -307,4 +310,19 @@ export interface HomeTask {
   hrefLabel?: string;
   actions?: TaskAction[];
   tone?: 'urgent' | 'normal' | 'done';
+}
+
+// --- Admin tools ---------------------------------------------------------------------------
+export type ReportTargetType = 'listing' | 'need' | 'message' | 'user' | 'organisation';
+
+export interface Report {
+  id: string;
+  reporterId: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: string;
+  status: 'open' | 'removed' | 'dismissed';
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
 }
