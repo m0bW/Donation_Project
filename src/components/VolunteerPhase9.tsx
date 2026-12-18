@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CalendarDays, Clock, Download, Users } from 'lucide-react';
 import type { Certificate } from '../../shared/types';
 import { api, type PooledRouteResponse, type SessionView } from '../lib/api';
+import { useT } from '../i18n';
 import { downloadCertificatePdf } from '../lib/certificatePdf';
 import { useAuth } from '../lib/auth';
 import { RouteMap } from './RouteMap';
@@ -13,6 +14,7 @@ export function formatWhen(iso: string) {
 
 /** Shown when the volunteer holds 2+ active pickups: one run, collect everything, then drop off. */
 export function PooledRouteSection() {
+  const t = useT();
   const [data, setData] = useState<PooledRouteResponse | null>(null);
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export function PooledRouteSection() {
   const { route, start } = data;
   return (
     <Section
-      title="Your pooled run"
+      title={t('vol.trip')}
       description={`${data.requestCount} pickups in one trip: collect everything first, then drop off. About ${route.totalKm} km and ${route.estimatedMinutes} minutes${route.source === 'amazon-location' ? ' by road (Amazon Location)' : ' (estimate)'}.`}
     >
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -53,6 +55,7 @@ export function PooledRouteSection() {
 
 /** Sessions at homes: ask a home for approval, then book; cancel before it starts. */
 export function SessionsSection({ onHoursChanged }: { onHoursChanged?: () => void }) {
+  const t = useT();
   const { volunteerProfile } = useAuth();
   const [sessions, setSessions] = useState<SessionView[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -83,7 +86,7 @@ export function SessionsSection({ onHoursChanged }: { onHoursChanged?: () => voi
   };
 
   return (
-    <Section title="Sessions at homes" description="Give time in person. Each home approves its volunteers once; after that you can book any of its sessions.">
+    <Section title={t('vol.sessions')} description="Give time in person. Each home approves its volunteers once; after that you can book any of its sessions.">
       {!givesTime && <Notice tone="info" className="mb-4">Your profile is set to deliveries only. Edit your profile and add "Time at a home" to join sessions.</Notice>}
       {message && <Notice tone={message.tone} className="mb-4">{message.text}</Notice>}
       {sessions === null ? (

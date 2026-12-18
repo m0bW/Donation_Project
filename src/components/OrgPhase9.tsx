@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Booking, Organisation } from '../../shared/types';
 import { api, type ApprovalView, type SessionView } from '../lib/api';
+import { useT } from '../i18n';
 import { formatWhen } from './VolunteerPhase9';
 import { Badge, Button, EmptyState, Field, Notice, Panel, Section, inputClass } from './ui';
 
@@ -142,6 +143,7 @@ function defaultStart() {
 
 /** Post timed sessions, then confirm attendance and hours afterwards. */
 export function OrgSessionsSection({ org }: { org: Organisation }) {
+  const t = useT();
   const approved = org.status === 'approved';
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [open, setOpen] = useState(false);
@@ -189,7 +191,7 @@ export function OrgSessionsSection({ org }: { org: Organisation }) {
 
   return (
     <Section
-      title="Volunteer sessions"
+      title={t('org.sessions')}
       description="Timed sessions where approved volunteers give their time. Afterwards, confirm who came; their hours count towards their certificate."
       actions={
         approved && !open ? (

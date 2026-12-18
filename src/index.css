@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/anek-telugu/wdth.css';
+@import '@fontsource-variable/anek-devanagari/wdth.css';
 
 /*
  * SevaSetu: palette from Pochampally ikat (see docs/DESIGN.md)
@@ -11,8 +12,9 @@
  * ink        indigo-tinted neutrals for text and rules
  */
 @theme {
-  --font-sans: 'Anek Telugu Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Anek Telugu Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Same Ek Type family in two scripts: Latin + Telugu, then Devanagari for Hindi. */
+  --font-sans: 'Anek Telugu Variable', 'Anek Devanagari Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Anek Telugu Variable', 'Anek Devanagari Variable', ui-sans-serif, system-ui, sans-serif;
 
   --color-ink-950: #0f1636;
   --color-ink-900: #161f4d;

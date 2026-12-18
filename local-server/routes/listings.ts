@@ -7,6 +7,7 @@ import type { Listing, MediaAsset, PublicListing } from '../../shared/types';
 import type { AiProvider } from '../aiProvider';
 import { type AuthenticatedRequest, hmac, requireRole, safeEqual } from '../auth';
 import type { LocalStore } from '../store';
+import { attachOffer } from './manage';
 
 const MEDIA_URL_TTL_SECONDS = 15 * 60;
 const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -140,15 +141,30 @@ export function registerListingRoutes(app: Express, store: LocalStore, ai: AiPro
     };
     state.listings.unshift(listing);
     store.save();
+    if (parsed.data.offerToNeedItemId) {
+      const problem = attachOffer(store, listing.id, parsed.data.offerToNeedItemId);
+      if (problem) {
+        state.listings.splice(state.listings.indexOf(listing), 1);
+        store.save();
+        return fail(res, 400, problem);
+      }
+    }
     res.status(201).json({ listing: presentListing(listing, user.id) });
   });
 
   app.get('/api/listings', (req: AuthenticatedRequest, res) => {
     const viewerId = req.currentUser?.id;
     const isAdmin = Boolean(req.currentUser?.roles.includes('admin'));
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const category = String(req.query.category ?? '');
+    const area = String(req.query.area ?? '');
     const visible = store
       .getState()
       .listings.filter((l) => isAdmin || (l.status !== 'removed' && (l.status !== 'draft' || l.donorId === viewerId)))
+      // Item 8: optional search and filters
+      .filter((l) => !q || `${l.title} ${l.description}`.toLowerCase().includes(q))
+      .filter((l) => !category || l.category === category)
+      .filter((l) => !area || l.area === area)
       .map((l) => presentListing(l, viewerId, isAdmin));
     res.json({ listings: visible });
   });

@@ -27,7 +27,8 @@ import {
   UrgencyBadge,
   inputClass,
 } from '../components/ui';
-import { api } from '../lib/api';
+import { api, type OfferView } from '../lib/api';
+import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 
 type Urgency = 'low' | 'medium' | 'high';
@@ -127,6 +128,7 @@ function RegisterOrganisation({ onDone }: { onDone: () => Promise<void> }) {
 }
 
 function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () => Promise<void> }) {
+  const t = useT();
   const approved = org.status === 'approved';
   const [sentence, setSentence] = useState('');
   const [rows, setRows] = useState<KitRow[] | null>(null);
@@ -199,7 +201,7 @@ function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () =
 
   return (
     <Panel
-      title="Post a need"
+      title={t('org.postNeed')}
       description="Describe it in one sentence. The app proposes items from the six allowed categories."
     >
       {!approved && (
@@ -408,6 +410,7 @@ function EditableItem({ item, canEdit, onSaved }: { item: NeedItem; canEdit: boo
 }
 
 export function OrgDashboard() {
+  const t = useT();
   const { user, organisations, refreshMe } = useAuth();
   const [needs, setNeeds] = useState<Need[]>([]);
   const [items, setItems] = useState<NeedItem[]>([]);
@@ -457,9 +460,12 @@ export function OrgDashboard() {
       />
 
       <div className="grid gap-6 lg:gap-8 2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <KitBuilder org={org} onPublished={load} />
+        <div className="space-y-6">
+          <OffersPanel onChanged={load} />
+          <KitBuilder org={org} onPublished={load} />
+        </div>
 
-        <Panel title="Your needs" description={myNeeds.length ? `${myNeeds.length} posted` : undefined}>
+        <Panel title={t('org.yourNeeds')} description={myNeeds.length ? `${myNeeds.length} posted` : undefined}>
           {myNeeds.length === 0 ? (
             <EmptyState title="No needs posted yet">
               {org.status === 'approved' ? 'Describe your first need on the left.' : 'You can post once an admin approves you.'}
@@ -489,6 +495,21 @@ export function OrgDashboard() {
                         />
                       ))}
                   </ul>
+                  {org.status === 'approved' && n.status !== 'fulfilled' && (
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      {n.status === 'closed' && <Badge>Closed: hidden from donors</Badge>}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={async () => {
+                          await (n.status === 'closed' ? api.reopenNeed(n.id) : api.closeNeed(n.id));
+                          await load();
+                        }}
+                      >
+                        {n.status === 'closed' ? 'Reopen this need' : "Close this need (we don't need it now)"}
+                      </Button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -511,5 +532,63 @@ export function OrgDashboard() {
         Delivery address on file: {org.address}
       </p>
     </>
+  );
+}
+
+/** Item 2: items donors offered with "I can give this", waiting for this home to accept. */
+function OffersPanel({ onChanged }: { onChanged: () => Promise<void> }) {
+  const t = useT();
+  const [offers, setOffers] = useState<OfferView[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = useCallback(() => {
+    api
+      .listOffers()
+      .then((r) => setOffers(r.offers))
+      .catch(() => setOffers([]));
+  }, []);
+  useEffect(reload, [reload]);
+  if (offers.length === 0) return null;
+
+  const respond = async (listingId: string, accept: boolean) => {
+    setBusy(listingId);
+    setError(null);
+    try {
+      await api.respondToOffer(listingId, accept);
+      reload();
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That did not work.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Panel title={t('org.offers')} description="Donors chose your home for these items.">
+      {error && <Notice tone="error" className="mb-3">{error}</Notice>}
+      <ul className="space-y-3">
+        {offers.map((o) => (
+          <li key={o.listing.id} className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-wash-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="font-semibold">
+                {o.donorName}: {o.listing.quantity} × {o.listing.title}
+              </p>
+              <p className="text-sm text-ink-500">
+                For "{o.needItem.title}". {o.listing.deliveryPreference === 'donor' ? 'They will bring it.' : 'A volunteer will collect it.'}
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button size="sm" loading={busy === o.listing.id} onClick={() => respond(o.listing.id, true)}>
+                Accept
+              </Button>
+              <Button size="sm" variant="secondary" disabled={busy === o.listing.id} onClick={() => respond(o.listing.id, false)}>
+                Decline
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }

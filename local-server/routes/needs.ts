@@ -42,7 +42,18 @@ export function registerNeedRoutes(app: Express, store: LocalStore, ai: AiProvid
         .filter((o) => isAdmin || o.status === 'approved' || (user && o.ownerId === user.id))
         .map((o) => o.id),
     );
-    const needs = state.needs.filter((n) => visibleOrgIds.has(n.orgId));
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const category = String(req.query.category ?? '');
+    const area = String(req.query.area ?? '');
+    const urgency = String(req.query.urgency ?? '');
+    const itemsOf = (id: string) => state.needItems.filter((ni) => ni.needId === id);
+    const needs = state.needs
+      .filter((n) => visibleOrgIds.has(n.orgId))
+      // Item 8: optional search and filters
+      .filter((n) => !q || `${n.title} ${itemsOf(n.id).map((i) => i.title).join(' ')}`.toLowerCase().includes(q))
+      .filter((n) => !category || itemsOf(n.id).some((i) => i.category === category))
+      .filter((n) => !area || state.organisations.find((o) => o.id === n.orgId)?.area === area)
+      .filter((n) => !urgency || n.urgency === urgency);
     const needIds = new Set(needs.map((n) => n.id));
     const needItems = state.needItems.filter((ni) => needIds.has(ni.needId));
     res.json({ needs, needItems });

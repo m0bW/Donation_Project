@@ -21,6 +21,10 @@ export interface User {
   adultConfirmed: boolean;
   isDemo?: boolean;
   createdAt: string;
+  /** Sessions issued before this time are rejected (set when the password changes). */
+  passwordChangedAt?: string;
+  /** Set by an admin: the account can't sign in or act. */
+  suspended?: boolean;
 }
 
 export type PublicUserView = Omit<User, 'addressPrivate' | 'lat' | 'lng'>;
@@ -99,6 +103,10 @@ export interface Listing {
   pickupSlot?: string;
   /** Donor's choice: drop it off themselves, or have an 18+ volunteer collect it. */
   deliveryPreference?: DeliveryMode;
+  /** "I can give this": the need item the donor offered this listing to (the home accepts or declines). */
+  offeredToNeedItemId?: string;
+  /** Why a listing left circulation: removed by an admin, or withdrawn by the donor. */
+  removedReason?: 'admin' | 'withdrawn';
   addressPrivate?: string;
   lat?: number;
   lng?: number;
@@ -238,4 +246,83 @@ export interface CustodyCodesResponse {
   deliveryCode?: string;
   locked: boolean;
   attemptsRemaining: number;
+}
+
+// --- Usability: notifications, account recovery, to-do list -------------------------------
+
+export type NotificationKind =
+  | 'org_reviewed'
+  | 'reserved'
+  | 'offer_received'
+  | 'offer_declined'
+  | 'claimed'
+  | 'picked_up'
+  | 'delivered'
+  | 'released'
+  | 'cancelled'
+  | 'unlocked'
+  | 'message'
+  | 'approval_requested'
+  | 'approval_reviewed'
+  | 'hours_confirmed'
+  | 'report_resolved';
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  kind: NotificationKind;
+  title: string;
+  body?: string;
+  /** In-app path to open, e.g. /requests/req-123 */
+  link?: string;
+  createdAt: string;
+  readAt?: string;
+}
+
+export interface PasswordReset {
+  /** sha256 of the one-time token; the token itself is never stored. */
+  tokenHash: string;
+  userId: string;
+  expiresAt: string;
+  usedAt?: string;
+}
+
+export type TaskRole = 'donor' | 'volunteer' | 'organisation' | 'admin' | 'everyone';
+
+/** One inline button on a to-do item; runs an API call, then the list refreshes. */
+export interface TaskAction {
+  label: string;
+  method: 'POST' | 'PATCH';
+  path: string;
+  body?: Record<string, unknown>;
+  tone?: 'primary' | 'secondary' | 'danger';
+}
+
+/** One "what to do next" line on the home screen. */
+export interface HomeTask {
+  id: string;
+  role: TaskRole;
+  /** Lower comes first. */
+  priority: number;
+  title: string;
+  detail?: string;
+  href?: string;
+  hrefLabel?: string;
+  actions?: TaskAction[];
+  tone?: 'urgent' | 'normal' | 'done';
+}
+
+// --- Admin tools ---------------------------------------------------------------------------
+export type ReportTargetType = 'listing' | 'need' | 'message' | 'user' | 'organisation';
+
+export interface Report {
+  id: string;
+  reporterId: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: string;
+  status: 'open' | 'removed' | 'dismissed';
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
 }

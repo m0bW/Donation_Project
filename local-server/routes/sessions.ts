@@ -3,6 +3,7 @@ import type { Express, Response } from 'express';
 import { confirmBookingSchema, createSessionSchema, reviewVolunteerApprovalSchema } from '../../shared/schemas';
 import type { Booking, Session, User, VolunteerApproval } from '../../shared/types';
 import { type AuthenticatedRequest, requireAuth } from '../auth';
+import { notify } from '../notifications';
 import { emitRequestEvent } from '../requestEvents';
 import { AtomicHttpError, withStoreLock } from '../requests';
 import type { DatabaseState, LocalStore } from '../store';
@@ -105,6 +106,7 @@ export function registerSessionRoutes(app: Express, store: LocalStore) {
     };
     state.volunteerApprovals.push(approval);
     store.save();
+    notify(store, [org.ownerId], { kind: 'approval_requested', title: `${user.name} wants to help at your sessions`, link: '/home' });
     res.status(201).json({ approval });
   });
 
@@ -141,6 +143,12 @@ export function registerSessionRoutes(app: Express, store: LocalStore) {
     approval.status = parsed.data.status;
     approval.reviewedAt = new Date().toISOString();
     store.save();
+    notify(store, [approval.userId], {
+      kind: 'approval_reviewed',
+      title: approval.status === 'approved' ? `${gate.org.name} approved you` : `${gate.org.name} did not approve you this time`,
+      body: approval.status === 'approved' ? 'You can now book their sessions.' : undefined,
+      link: '/volunteer',
+    });
     res.json({ approval });
   });
 
@@ -229,6 +237,7 @@ export function registerSessionRoutes(app: Express, store: LocalStore) {
     if (hours > 0) {
       const vp = state.volunteerProfiles.find((v) => v.userId === booking.userId);
       if (vp) vp.hours = Number((vp.hours + hours).toFixed(2));
+      notify(store, [booking.userId], { kind: 'hours_confirmed', title: `${hours} hours confirmed for ${session.title}`, body: 'They count towards your certificate.', link: '/volunteer' });
     }
     store.save();
     emitRequestEvent(`booking:${booking.id}`, 'request', { status: booking.status });

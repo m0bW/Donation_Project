@@ -5,10 +5,11 @@
 | Layer | State |
 |---|---|
 | Frontend (React + Vite) | Built, responsive, verified locally. **Talks only to the local Express API today.** |
-| Local API (`local-server/`) | Complete for Flows 1–9, 54 automated tests. |
-| AWS backend (`amplify/`) | Complete for Flows 1–9: Cognito, 13 models, 35 custom operations on 3 Lambdas, S3, IAM, EventBridge Scheduler. Typechecks against Amplify's types. **Never deployed.** |
+| Local API (`local-server/`) | Complete for Flows 1–9 plus the usability features (home to-do list, notifications, undo actions, offers, search, reports, admin tools), 64 automated tests. |
+| AWS backend (`amplify/`) | Complete for Flows 1–9 and the usability features: Cognito, 15 models, 53 custom operations on 3 Lambdas, S3, IAM, EventBridge Scheduler. The home to-do list and "stuck delivery" rules are shared code (`shared/homeTasks.ts`), so both back ends give the same answers. Typechecks against Amplify's types. **Never deployed.** |
 | AWS-mode client | **Missing.** `VITE_RUNTIME_MODE=aws` currently changes nothing but hiding the demo switcher. |
-| Phase 10 stretch (voice via Transcribe, urgent alerts via SES) | Not built. |
+| Email notifications (SES) | Not built. In-app notifications work; see Stage 2, step 7. |
+| Phase 10 stretch (voice via Transcribe) | Not built. |
 
 The critical path to a live AWS demo is therefore: **AWS-mode client → sandbox deploy and fix → seed + admin → hosting.**
 
@@ -23,12 +24,28 @@ The critical path to a live AWS demo is therefore: **AWS-mode client → sandbox
 
 ## Stage 1: Build the AWS-mode client (3–4 days, 1–2 people; the critical path)
 
-`src/lib/api.ts` has 51 methods. Each needs an AWS implementation behind the same function signatures, so no page changes.
+`src/lib/api.ts` has about 75 methods. Each needs an AWS implementation behind the same function signatures, so no page changes.
 
 1. **Adapter layer.** Split `src/lib/api.ts` into `api.local.ts` (today's `fetch` code) and `api.aws.ts`. `api.ts` re-exports one of them based on `VITE_RUNTIME_MODE`. Configure Amplify once in `main.tsx` from the generated `amplify_outputs.json`.
 2. **Auth.** Replace token storage with `aws-amplify/auth` (`signUp`, `confirmSignUp`, `signIn`, `fetchAuthSession`). After `assignSelfRoles` returns `refreshTokens: true`, call `fetchAuthSession({ forceRefresh: true })` so new groups apply. Add an email-confirmation step to the sign-up page.
 3. **Reads.** Model reads (`Need`, `NeedItem`, `Listing`, `Organisation`, `Session`) use `client.models.X.list()` with pagination. Everything that needs server logic uses the custom queries (`listMyRequests`, `getRequestDetail`, `listDeliveryFeed`, `listSessions`, `getPooledRoute`, `getImpactSummary`, matching queries).
 4. **Writes** map one-to-one onto custom mutations (`createListingSecure`, `reserveListing`, `acceptDeliveryRequest`, `verifyPickupCode`, `bookSession`, `confirmBooking`, and so on).
+   Usability methods map as follows:
+
+   | `api.ts` method | AWS operation |
+   |---|---|
+   | `homeTasks` | `getHomeTasks` (task buttons call the matching mutation below) |
+   | `notifications`, `markNotificationRead`, `markAllNotificationsRead` | `listNotifications`, `markNotificationsRead` (with or without `id`) |
+   | `updateProfile` | `updateMyProfile` |
+   | `changePassword` | `aws-amplify/auth` `updatePassword`, then `fetchAuthSession({ forceRefresh: true })` |
+   | `forgotPassword`, `resetPassword` | `aws-amplify/auth` `resetPassword`, `confirmResetPassword` (Cognito emails the code; change the reset page to ask for the code) |
+   | `updateListing`, `withdrawListing` | `updateListingSecure`, `withdrawListing` |
+   | `cancelRequest`, `releasePickup`, `unlockRequest` | `cancelDelivery`, `releasePickup`, `unlockDelivery` |
+   | `closeNeed`, `reopenNeed` | `setNeedStatus` |
+   | `listOffers`, `respondToOffer` | `listOffers`, `respondToOffer`; offers are made with `createListingSecure(offerToNeedItemId)` |
+   | `report`, `adminReports`, `resolveReport` | `createReport`, `listReports`, `resolveReport` |
+   | `adminUsers`, `suspendUser`, `stuckHandoffs` | `listUsersAdmin`, `suspendUser` (also disables the Cognito user), `listStuckDeliveries` |
+   | `listListings(q, category, area)`, `listNeeds(...)` | model `list()` with a `filter`, or filter in the browser (the lists are small) |
 5. **Photos.** Upload with `uploadData` to `listings/{identityId}/{uuid}.jpg`, then call `analyzeListingPhoto`, which moderates, tags or deletes, and drafts in one call. Display photos with `getUrl` (presigned, 15 minutes).
 6. **Chat in real time.** Add an AppSync subscription for new messages on a request (a custom subscription on `sendRequestMessage`, filtered by `requestId`, with a participant check in the Lambda). Until then, poll `listRequestMessages` every 5 s; it already works.
 7. **Map.** Set `VITE_LOCATION_API_KEY`; `RouteMap` switches to MapLibre on Amazon Location tiles automatically.
@@ -71,6 +88,15 @@ Expect a handful of fixes here: this code has never run against real services.
 2. Environment variables on the branch: `VITE_RUNTIME_MODE=aws`, `VITE_LOCATION_API_KEY`, `VITE_AWS_REGION=ap-south-1`. Secret: `CUSTODY_SECRET`.
 3. Optionally add a custom domain (Amplify provides HTTPS); add it to the Location API key's allowed referrers.
 4. Run Stage 3 against the production stack. Rehearse the 3-minute demo script on the live URL.
+
+## Stage 2b: Email notifications with SES (optional, ½ day)
+
+In-app notifications are stored in the `Notification` model by `notifyUsers()` in `amplify/functions/secure-api/usability.ts`. To also email them:
+
+1. Verify a sending domain in **SES (ap-south-1)** and request production access (new accounts are in the sandbox and can only email verified addresses).
+2. Grant `secure-api` `ses:SendEmail` on that identity in `amplify/backend.ts`, and pass the sender address as an environment variable.
+3. In `notifyUsers()`, after creating each notification, send a short email for the important kinds only (`reserved`, `offer_received`, `claimed`, `delivered`, `cancelled`, `org_reviewed`), never for chat messages. Add an "email me" switch on the account page and respect it.
+4. Add an unsubscribe link and a bounce/complaint SNS topic before sending to real users.
 
 ## Stage 5: Operate
 

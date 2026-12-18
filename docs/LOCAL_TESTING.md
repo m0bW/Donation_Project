@@ -86,6 +86,19 @@ Tick each line. Run it once at desktop width and once on a phone (or the browser
 - [ ] Donate, Needs and Impact are readable; the volunteer roster asks you to sign in.
 - [ ] Impact: **Live activity only** hides the seeded demo numbers.
 
+### Everyday features (any account)
+- [ ] **Home** (`/home`) lists what to do next for every role you hold; buttons like *Approve*, *Confirm hours* and *Reserve* work in place.
+- [ ] **Bell**: reserving, claiming, picking up, delivering, chat messages, approvals and offers each ring the bell for the other people involved. *Mark all read* clears the count.
+- [ ] **Language**: the picker in the header switches English, తెలుగు and हिन्दी; the choice is remembered.
+- [ ] **First visit**: in a private window, the three-step guide opens once; *How it works* in the footer reopens it.
+- [ ] **Search**: Give and Needs pages filter by words, category and area (Needs also by urgency); the filters stay in the address bar.
+- [ ] **I can give this** (on any need that is still short): the give form opens with the home named; after posting, the home sees the offer on its Home and Organisation pages and can accept or decline. Accepting creates the delivery.
+- [ ] **Change your mind**: a donor can edit or withdraw an unreserved item from *Your items*; on a delivery page, the donor or home can cancel, the volunteer can hand a pickup back, and the home can reset a locked code.
+- [ ] **Homes** can close a need early and reopen it.
+- [ ] **Account** (`/account`): change name, area and pickup address; change password (other signed-in devices are signed out). *Forgot your password?* prints a reset link in the server console and, in demo mode, shows it on screen.
+- [ ] **Report a problem** (on needs, items and deliveries) appears for the admin under *Reports*; *Remove* takes the item down and tells the reporter.
+- [ ] **Admin**: *People* searches every account and can suspend one (they are signed out at once); *Stuck deliveries* lists locked or overdue deliveries with *Reset code* and *Cancel*.
+
 ## What only a real AWS deployment proves
 
 These are coded, and typechecked against the real Amplify types, but can't run locally:
@@ -97,5 +110,7 @@ These are coded, and typechecked against the real Amplify types, but can't run l
 - EventBridge one-shot schedules firing the pickup-timeout Lambda.
 - IAM least-privilege policies (Bedrock, Rekognition, Location, Scheduler, S3, Cognito).
 - Amplify Hosting, custom domain and HTTPS.
+- Password reset by email (Cognito sends the code) and suspension (Cognito disables the user).
+- Notification emails through SES (not built yet; in-app notifications work in both modes).
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for how to get there.

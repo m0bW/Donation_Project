@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { RotateCcw } from 'lucide-react';
+import { PeopleTab, ReportsTab, StuckTab } from '../components/AdminTools';
 import type { Organisation, PublicListing } from '../../shared/types';
 import { ListingCard } from '../components/cards';
-import { Badge, Button, EmptyState, Notice, PageHeader, Panel, inputClass } from '../components/ui';
+import { Badge, Button, EmptyState, Notice, PageHeader, Panel, cx, inputClass } from '../components/ui';
+
+const TABS = [
+  ['orgs', 'Organisations'],
+  ['reports', 'Reports'],
+  ['handoffs', 'Stuck deliveries'],
+  ['people', 'People'],
+  ['items', 'Items'],
+] as const;
+type Tab = (typeof TABS)[number][0];
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -72,6 +83,7 @@ function OrgRow({ org, onReview }: { org: Organisation; onReview: (id: string, s
 
 export function AdminPage() {
   const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
   const [orgs, setOrgs] = useState<Organisation[]>([]);
   const [listings, setListings] = useState<PublicListing[]>([]);
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
@@ -108,6 +120,7 @@ export function AdminPage() {
 
   const sorted = [...orgs].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   const pendingCount = orgs.filter((o) => o.status === 'pending').length;
+  const tab: Tab = (TABS.find(([id]) => id === params.get('tab'))?.[0] ?? 'orgs') as Tab;
   const live = listings.filter((l) => l.status !== 'removed');
 
   return (
@@ -127,8 +140,32 @@ export function AdminPage() {
       />
       {message && <Notice tone={message.tone} className="mb-6">{message.text}</Notice>}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:gap-8">
-        <Panel title="Organisations" description={pendingCount ? `${pendingCount} waiting for review` : 'Nothing waiting'}>
+      {/* Item 10: one tab per job */}
+      <div role="tablist" aria-label="Admin sections" className="-mx-4 mb-6 flex gap-5 overflow-x-auto overflow-y-hidden border-b border-wash-300 px-4 pt-1 sm:mx-0 sm:px-0">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setParams(id === 'orgs' ? {} : { tab: id }, { replace: true })}
+            className={cx(
+              '-mb-px shrink-0 border-b-[3px] pb-2.5 text-base font-semibold whitespace-nowrap',
+              tab === id ? 'border-haldi-500 text-ink-900' : 'border-transparent text-ink-500 hover:text-ink-900',
+            )}
+          >
+            {label}
+            {id === 'orgs' && pendingCount > 0 && <span className="ml-1.5 text-manjistha-700">({pendingCount})</span>}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'reports' && <ReportsTab onChanged={load} />}
+      {tab === 'handoffs' && <StuckTab />}
+      {tab === 'people' && <PeopleTab />}
+
+      <div className="grid gap-6">
+        {tab === 'orgs' && <Panel title="Organisations" description={pendingCount ? `${pendingCount} waiting for review` : 'Nothing waiting'}>
           {sorted.length === 0 ? (
             <EmptyState title="No organisations yet" />
           ) : (
@@ -144,9 +181,9 @@ export function AdminPage() {
               ))}
             </ul>
           )}
-        </Panel>
+        </Panel>}
 
-        <Panel title="Listings" description={`${live.length} live`}>
+        {tab === 'items' && <Panel title="Items" description={`${live.length} live`}>
           {live.length === 0 ? (
             <EmptyState title="No live listings" />
           ) : (
@@ -163,7 +200,7 @@ export function AdminPage() {
               ))}
             </ul>
           )}
-        </Panel>
+        </Panel>}
       </div>
     </>
   );

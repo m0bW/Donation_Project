@@ -20,6 +20,11 @@ import {
   signAuthToken,
 } from './auth';
 import { registerChatRoutes } from './routes/chat';
+import { notify, registerNotificationRoutes } from './notifications';
+import { registerAccountRoutes } from './routes/account';
+import { registerManageRoutes } from './routes/manage';
+import { registerAdminRoutes } from './routes/admin';
+import { registerHomeRoutes } from './routes/home';
 import { type Phase9Options, registerPhase9Routes } from './routes/certificatesAndRoutes';
 import { registerSessionRoutes } from './routes/sessions';
 import { type MatchingOptions, registerMatchingRoutes } from './routes/matching';
@@ -128,6 +133,10 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
     const storedHash = user ? state.passwords[user.id] : undefined;
     if (!user || !storedHash || !verifyPassword(parsed.data.password, storedHash)) {
       res.status(401).json({ error: 'Invalid email or password.' });
+      return;
+    }
+    if (user.suspended) {
+      res.status(403).json({ error: 'This account is suspended. Contact the SevaSetu team.' });
       return;
     }
 
@@ -326,6 +335,12 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
     org.reviewedBy = req.currentUser!.id;
     org.reviewedAt = new Date().toISOString();
     org.rejectionReason = parsed.data.status === 'rejected' ? parsed.data.rejectionReason || 'Verification incomplete' : undefined;
+    notify(store, [org.ownerId], {
+      kind: 'org_reviewed',
+      title: org.status === 'approved' ? `${org.name} is approved` : `${org.name} was not approved`,
+      body: org.status === 'approved' ? 'You can now post needs and sessions.' : org.rejectionReason,
+      link: '/org',
+    });
 
     store.save();
     res.json({ organisation: org });
@@ -344,6 +359,11 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
     });
   });
 
+  registerAccountRoutes(app, store, { exposeDevResetLink: enableDemoSwitch });
+  registerNotificationRoutes(app, store);
+  registerManageRoutes(app, store);
+  registerAdminRoutes(app, store);
+  registerHomeRoutes(app, store);
   registerNeedRoutes(app, store, ai);
   registerListingRoutes(app, store, ai);
   registerMatchingRoutes(app, store, options);

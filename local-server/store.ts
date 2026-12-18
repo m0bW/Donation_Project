@@ -11,6 +11,7 @@ import {
   buildDemoSessionData,
 } from '../shared/seedData';
 import type {
+  AppNotification,
   Booking,
   Certificate,
   Listing,
@@ -19,6 +20,8 @@ import type {
   Need,
   NeedItem,
   Organisation,
+  PasswordReset,
+  Report,
   Request as DonationRequest,
   Session,
   User,
@@ -41,6 +44,9 @@ export interface DatabaseState {
   certificates: Certificate[];
   messages: Message[];
   media: MediaAsset[];
+  notifications: AppNotification[];
+  passwordResets: PasswordReset[];
+  reports: Report[];
 }
 
 export function hashPassword(password: string): string {
@@ -81,6 +87,9 @@ export function createInitialSeedState(): DatabaseState {
     certificates: [],
     messages: [],
     media: [],
+    notifications: [],
+    passwordResets: [],
+    reports: [],
   };
 }
 

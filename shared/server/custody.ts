@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 import type { DeliveryMode } from '../types';
 
-export const MAX_CUSTODY_ATTEMPTS = 5;
+import { MAX_CUSTODY_ATTEMPTS } from '../constants';
+
+export { MAX_CUSTODY_ATTEMPTS };
 export const DELIVERY_HOURS_CREDIT = 1;
 
 const DEV_FALLBACK_CUSTODY_SECRET = 'sevasetu-local-custody-secret-do-not-use-in-prod';

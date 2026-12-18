@@ -4,8 +4,10 @@ import { Link, useParams } from 'react-router-dom';
 import type { CustodyCodesResponse, Message, RequestDetailView } from '../../shared/types';
 import { CustodyTimeline } from '../components/CustodyTimeline';
 import { RequestChat } from '../components/RequestChat';
-import { Badge, EmptyState, Notice, PageHeader, Panel, SetuBar, Spinner } from '../components/ui';
+import { Badge, Button, EmptyState, Notice, PageHeader, Panel, SetuBar, Spinner, inputClass } from '../components/ui';
+import { ReportButton } from '../components/chrome';
 import { api } from '../lib/api';
+import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 import { slotLabel } from '../components/cards';
 
@@ -13,7 +15,7 @@ const BACK_TO = { donor: '/donor', volunteer: '/volunteer', organisation: '/org'
 const BACK_LABEL = { donor: 'Donate', volunteer: 'Volunteer', organisation: 'your organisation' } as const;
 
 const STATUS_BADGE: Record<RequestDetailView['status'], { label: string; tone: 'neel' | 'haldi' | 'neem' | 'manjistha' }> = {
-  pending: { label: 'Waiting for handoff', tone: 'neel' },
+  pending: { label: 'Waiting', tone: 'neel' },
   accepted: { label: 'Volunteer assigned', tone: 'haldi' },
   picked_up: { label: 'Picked up', tone: 'haldi' },
   delivered: { label: 'Delivered', tone: 'neem' },
@@ -21,6 +23,7 @@ const STATUS_BADGE: Record<RequestDetailView['status'], { label: string; tone: '
 };
 
 export function RequestDetailPage() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const { user, refreshMe } = useAuth();
   const [request, setRequest] = useState<RequestDetailView | null>(null);
@@ -173,11 +176,11 @@ export function RequestDetailPage() {
         <div className="space-y-6">
           {/* Conditional Address Privacy Panel */}
           <Panel
-            title="Handoff locations"
+            title={t('del.where')}
             description={
               request.delivery === 'volunteer'
-                ? 'Donor exact address is shared only with the assigned volunteer while pickup is active.'
-                : 'Self-delivery: drop off directly at the organisation address below.'
+                ? "The donor's exact address is shown only to the volunteer collecting it, until it is picked up."
+                : 'The donor brings it straight to the home below.'
             }
           >
             <div className="grid gap-4 sm:grid-cols-2">
@@ -228,6 +231,8 @@ export function RequestDetailPage() {
             onVerifyPickup={handleVerifyPickup}
             onVerifyDelivery={handleVerifyDelivery}
           />
+
+          <ChangePlans request={request} isAdmin={user.roles.includes('admin')} onChanged={loadAll} />
         </div>
 
         <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
@@ -246,5 +251,96 @@ export function RequestDetailPage() {
         </aside>
       </div>
     </div>
+  );
+}
+
+/** Item 3: the way out of every state that isn't finished yet. */
+function ChangePlans({ request, isAdmin, onChanged }: { request: RequestDetailView; isAdmin: boolean; onChanged: () => Promise<void> | void }) {
+  const t = useT();
+  const [reason, setReason] = useState('');
+  const [confirm, setConfirm] = useState<'cancel' | 'release' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const role = request.viewerRole;
+  const open = request.status === 'pending' || request.status === 'accepted';
+  const canCancel = open && (role === 'donor' || role === 'organisation' || isAdmin);
+  const canRelease = request.status === 'accepted' && role === 'volunteer';
+  const canUnlock = request.locked && (role === 'organisation' || isAdmin) && request.status !== 'delivered' && request.status !== 'cancelled';
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await fn();
+      setMsg({ tone: 'success', text: ok });
+      setConfirm(null);
+      await onChanged();
+    } catch (err) {
+      setMsg({ tone: 'error', text: err instanceof Error ? err.message : 'That did not work.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!canCancel && !canRelease && !canUnlock && request.status !== 'cancelled') {
+    return (
+      <div>
+        <ReportButton targetType="listing" targetId={request.listingId} />
+      </div>
+    );
+  }
+
+  return (
+    <Panel tone="quiet" title={t('del.changePlans')}>
+      <div className="space-y-4">
+        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+        {canUnlock && (
+          <div>
+            <p className="mb-2 text-[15px] text-ink-700">Code entry is locked after 5 wrong tries. Check the code with the other person, then reset.</p>
+            <Button loading={busy} onClick={() => run(() => api.unlockRequest(request.id), 'Reset. They can enter the code again.')}>
+              Reset code attempts
+            </Button>
+          </div>
+        )}
+        {canRelease &&
+          (confirm === 'release' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[15px]">Hand it back so another volunteer can collect it?</span>
+              <Button variant="danger" size="sm" loading={busy} onClick={() => run(() => api.releasePickup(request.id), 'Handed back. Thanks for letting everyone know.')}>
+                Yes, hand it back
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>
+                Keep it
+              </Button>
+            </div>
+          ) : (
+            <Button variant="secondary" onClick={() => setConfirm('release')}>
+              I can't make this pickup
+            </Button>
+          ))}
+        {canCancel &&
+          (confirm === 'cancel' ? (
+            <div className="space-y-2">
+              <label className="block text-[15px] font-semibold" htmlFor="cancel-reason">
+                Why are you cancelling? (optional, shared with the others)
+              </label>
+              <input id="cancel-reason" className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+              <div className="flex flex-wrap gap-2">
+                <Button variant="danger" size="sm" loading={busy} onClick={() => run(() => api.cancelRequest(request.id, reason || undefined), 'Cancelled. The item is listed again.')}>
+                  Cancel this delivery
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>
+                  Keep it
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button variant="ghost" onClick={() => setConfirm('cancel')}>
+              Cancel this delivery
+            </Button>
+          ))}
+        <ReportButton targetType="listing" targetId={request.listingId} />
+      </div>
+    </Panel>
   );
 }

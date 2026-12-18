@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Camera } from 'lucide-react';
 import type { Need, NeedItem, Organisation, PublicListing } from '../../shared/types';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
 import { ListingCard, NeedCard } from '../components/cards';
 import { ButtonLink, EmptyState, Notice, Panel, Section, SetuBar, Spinner, TextLink, UrgencyBadge } from '../components/ui';
-import { api } from '../lib/api';
+import { api, type SearchParams } from '../lib/api';
+import { FilterBar } from '../components/FilterBar';
+import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 
 const URGENCY_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -21,6 +24,15 @@ export function DonorHome() {
   const { user } = useAuth();
   const isDonor = Boolean(user?.roles.includes('donor'));
   const [listings, setListings] = useState<PublicListing[]>([]);
+  const t = useT();
+  // Item 8: search the items neighbours are giving.
+  const [itemFilters, setItemFilters] = useState<SearchParams>({});
+  useEffect(() => {
+    api
+      .listListings(itemFilters)
+      .then((r) => setListings(r.listings))
+      .catch(() => {});
+  }, [itemFilters]);
   const [mine, setMine] = useState<PublicListing[]>([]);
   const [needs, setNeeds] = useState<Need[]>([]);
   const [needItems, setNeedItems] = useState<NeedItem[]>([]);
@@ -86,7 +98,7 @@ export function DonorHome() {
     </ButtonLink>
   ) : (
     <ButtonLink to="/auth" size="lg">
-      {user ? 'Turn on donating' : 'Sign in to give'}
+      {user ? 'Turn on donating' : t('give.signInToGive')}
     </ButtonLink>
   );
 
@@ -117,13 +129,13 @@ export function DonorHome() {
               </div>
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
                 {cta}
-                <TextLink to="/needs">See all {openNeeds.length} open needs</TextLink>
+                <TextLink to="/needs">{t('give.seeAllNeeds', { n: openNeeds.length })}</TextLink>
               </div>
             </>
           ) : (
             <>
               <h1 id="hero-title" className="type-display text-[2.5rem] sm:text-[3.5rem]">
-                Give what you no longer use.
+                {t('give.heroFallback')}
               </h1>
               <p className="mt-4 max-w-xl text-[17px] text-ink-700">Verified children's homes across Hyderabad post what they need here.</p>
               <div className="mt-8">{cta}</div>
@@ -133,7 +145,7 @@ export function DonorHome() {
         </section>
 
         {moreNeeds.length > 0 && (
-          <Section title="Also needed" actions={<TextLink to="/needs">All needs</TextLink>}>
+          <Section title={t('give.alsoNeeded')} actions={<TextLink to="/needs">{t('give.allNeeds')}</TextLink>}>
             <div className="grid gap-4 xl:grid-cols-2">
               {moreNeeds.map((need) => (
                 <NeedCard
@@ -148,11 +160,16 @@ export function DonorHome() {
           </Section>
         )}
 
-        <Section title="What neighbours are giving" description="Only the locality is shown. Exact addresses stay private.">
+        <Section title={t('give.neighbours')} description={t('give.neighboursBody')}>
+          <div className="mb-5">
+            <FilterBar value={itemFilters} onChange={setItemFilters} placeholder="filter.searchItems" />
+          </div>
           {loading ? (
-            <Spinner label="Loading items…" />
+            <Spinner label="…" />
           ) : others.length === 0 ? (
-            <EmptyState title="Nothing listed yet">Be the first to list an item.</EmptyState>
+            <EmptyState title={Object.values(itemFilters).some(Boolean) ? t('filter.noResults') : 'Nothing listed yet'}>
+              {Object.values(itemFilters).some(Boolean) ? undefined : 'Be the first to list an item.'}
+            </EmptyState>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
               {others.map((l) => (
@@ -167,7 +184,7 @@ export function DonorHome() {
         {user && <ActiveRequestsSection />}
 
         {isDonor && (
-          <Panel tone="quiet" title="Your listings" actions={mine.length > 0 ? <TextLink to="/donor/new">Add</TextLink> : undefined}>
+          <Panel tone="quiet" title={t('give.yourItems')} actions={mine.length > 0 ? <TextLink to="/donor/new">Add</TextLink> : undefined}>
             {mine.length === 0 ? (
               <p className="text-[15px] text-ink-500">
                 Nothing yet. One photo is enough; the app fills in the details.
@@ -175,7 +192,9 @@ export function DonorHome() {
             ) : (
               <div className="space-y-2">
                 {mine.slice(0, 5).map((l) => (
-                  <ListingCard key={l.id} listing={l} showStatus row />
+                  <Link key={l.id} to={`/my-items/${l.id}`} className="block rounded-[var(--radius-card)] ring-neel-300 hover:ring-2">
+                    <ListingCard listing={l} showStatus row />
+                  </Link>
                 ))}
                 {mine.some((l) => l.status === 'available') && (
                   <TextLink to={`/matches?listing=${mine.find((l) => l.status === 'available')!.id}`} className="inline-block pt-2 text-[15px]">
@@ -187,7 +206,7 @@ export function DonorHome() {
           </Panel>
         )}
 
-        <Panel tone="quiet" title="How giving works">
+        <Panel tone="quiet" title={t('give.howTitle')}>
           <ol className="space-y-5">
             {[
               ['Photograph the item', 'Only the item: no people, children or ID cards in the frame.'],
