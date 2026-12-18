@@ -9,7 +9,9 @@ import {
   buildRequestDetailForViewer,
   reserveListingAtomically,
 } from '../requests';
+import { authorize } from '../../shared/server/policy';
 import type { LocalStore } from '../store';
+import { checkApprovedOrgOwner } from './needs';
 
 export interface RequestRouteOptions {
   /** Test hook: widen the race window inside the store lock to prove conditional writes. */
@@ -81,6 +83,14 @@ export function registerRequestRoutes(app: Express, store: LocalStore, options: 
       return;
     }
 
+    const item = store.getState().needItems.find((n) => n.id === parsed.data.needItemId);
+    if (item) {
+      const gate = checkApprovedOrgOwner(store, req.currentUser!, item.orgId, 'ReserveItem');
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+    }
     try {
       const result = await reserveListingAtomically({
         store,
@@ -145,6 +155,12 @@ export function registerRequestRoutes(app: Express, store: LocalStore, options: 
   });
 
   app.post('/api/requests/:id/accept', requireRole('volunteer'), async (req: AuthenticatedRequest, res) => {
+    // Cedar: email confirmed, photo ID seen in person by a partner home, and the new-volunteer limit.
+    const decision = authorize(store.getState(), req.currentUser!, 'ClaimPickup');
+    if (!decision.allowed) {
+      res.status(403).json({ error: decision.message, rule: decision.rule });
+      return;
+    }
     try {
       const detail = await acceptDeliveryRequestAtomically({
         store,

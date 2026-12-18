@@ -60,6 +60,27 @@ import {
   requestVolunteerApprovalLambda,
   reviewVolunteerApprovalLambda,
 } from './phase9';
+import {
+  cancelDeliveryLambda,
+  createReportLambda,
+  getHomeTasksLambda,
+  notifyUsers,
+  listNotificationsLambda,
+  listOffersLambda,
+  listReportsLambda,
+  listStuckDeliveriesLambda,
+  listUsersAdminLambda,
+  markNotificationsReadLambda,
+  releasePickupLambda,
+  resolveReportLambda,
+  respondToOfferLambda,
+  setNeedStatusLambda,
+  suspendUserLambda,
+  unlockDeliveryLambda,
+  updateListingLambda,
+  updateMyProfileLambda,
+  withdrawListingLambda,
+} from './usability';
 
 const cognito = new CognitoIdentityProviderClient({});
 const s3 = new S3Client({});
@@ -183,7 +204,7 @@ async function registerOrganisation(event: ResolverEvent, caller: Caller) {
   if (active) throw new Error(`You already registered ${active.name}. One organisation per staff account.`);
 
   const coords = HYDERABAD_LOCALITIES[parsed.data.area];
-  return unwrap(
+  const created = unwrap(
     await client.models.Organisation.create({
       ownerId: caller.sub,
       name: parsed.data.name,
@@ -194,9 +215,29 @@ async function registerOrganisation(event: ResolverEvent, caller: Caller) {
       lng: coords.lng,
       status: 'pending', // always: any client-supplied status is ignored
       adultStaffConfirmed: true,
+      registrationType: parsed.data.registrationType,
+      registrationNumber: parsed.data.registrationNumber,
+      darpanId: parsed.data.darpanId || null,
     }),
     'Create organisation',
   );
+  if (!created) throw new Error('Could not create organisation.');
+  unwrap(
+    await client.models.OrganisationPrivate.create({
+      id: created.id,
+      orgId: created.id,
+      contactPhone: parsed.data.contactPhone,
+      certificateKey: parsed.data.certificateKey,
+    }),
+    'Save private contact details',
+  );
+  const users = await listAll((t) => client.models.User.list({ limit: 500, nextToken: t }), 'users');
+  await notifyUsers(
+    client,
+    users.filter((u) => u.roles.includes('admin')).map((u) => u.id),
+    { kind: 'org_submitted', title: `${parsed.data.name} asked to join`, body: `${parsed.data.area}. Check the details and approve or reject.`, link: '/admin' },
+  );
+  return created;
 }
 
 async function reviewOrganisation(event: ResolverEvent, caller: Caller) {
@@ -204,11 +245,29 @@ async function reviewOrganisation(event: ResolverEvent, caller: Caller) {
   const orgId = String(event.arguments.orgId ?? '');
   const parsed = reviewOrganisationSchema.safeParse(event.arguments);
   if (!orgId || !parsed.success) throw new Error('Invalid review payload.');
+  const approving = parsed.data.status === 'approved';
+  // Same rule as Cedar policy "home-checks-incomplete" (shared/policies/sevasetu.cedar).
+  if (approving && !(parsed.data.certificateChecked && parsed.data.registrationChecked && parsed.data.phoneChecked)) {
+    throw new Error('Forbidden: check the certificate, the registration number and the phone number before approving.');
+  }
   const client = await getDataClient();
+  const org = unwrap(await client.models.Organisation.get({ id: orgId }), 'Load organisation');
+  // Same rule as Cedar policy "no-self-approval".
+  if (org?.ownerId === caller.sub) throw new Error('Forbidden: you cannot approve your own home.');
   return unwrap(
     await client.models.Organisation.update({
       id: orgId,
       status: parsed.data.status,
+      verification: approving
+        ? JSON.stringify({
+            certificateChecked: true,
+            registrationChecked: true,
+            phoneChecked: true,
+            note: parsed.data.note,
+            checkedBy: caller.sub,
+            checkedAt: new Date().toISOString(),
+          })
+        : null,
       reviewedBy: caller.sub,
       reviewedAt: new Date().toISOString(),
       rejectionReason: parsed.data.status === 'rejected' ? parsed.data.rejectionReason || 'Verification incomplete' : null,
@@ -326,6 +385,23 @@ async function createListingSecure(event: ResolverEvent, caller: Caller) {
     'Create listing',
   );
   if (!listing) throw new Error('Create listing failed.');
+
+  // Item 2: "I can give this" — offer the item to one home's need; that home accepts or declines.
+  const offerId = parsed.data.offerToNeedItemId;
+  if (offerId) {
+    const item = unwrap(await client.models.NeedItem.get({ id: offerId }), 'Load need item');
+    const need = item ? unwrap(await client.models.Need.get({ id: item.needId }), 'Load need') : null;
+    const org = item ? unwrap(await client.models.Organisation.get({ id: item.orgId }), 'Load organisation') : null;
+    if (item && need?.status === 'open' && org?.status === 'approved' && item.category === listing.category) {
+      await client.models.Listing.update({ id: listing.id, offeredToNeedItemId: item.id });
+      await notifyUsers(client, [org.ownerId], {
+        kind: 'offer_received',
+        title: `${user.name} offered ${listing.quantity} × ${listing.title}`,
+        body: `For "${item.title}". Accept or decline on your organisation page.`,
+        link: '/org',
+      });
+    }
+  }
 
   // Exact location lives in a separate owner-only record (revealed to the assigned volunteer in Flow 7).
   unwrap(
@@ -488,7 +564,7 @@ async function verifyPickupCodeLambda(event: ResolverEvent, caller: Caller) {
   const timeline = Array.isArray(ensured.timeline) ? [...ensured.timeline] : [];
   timeline.push({ status: 'picked_up', at: new Date().toISOString(), actorRole: 'volunteer' });
 
-  return unwrap(
+  const picked = unwrap(
     await client.models.Request.update({
       id: ensured.id,
       status: 'picked_up',
@@ -497,6 +573,9 @@ async function verifyPickupCodeLambda(event: ResolverEvent, caller: Caller) {
     }),
     'Confirm pickup',
   );
+  const pickOrg = unwrap(await client.models.Organisation.get({ id: ensured.orgId }), 'Load organisation');
+  await notifyUsers(client, [ensured.donorId, pickOrg?.ownerId], { kind: 'picked_up', title: 'Your item is on its way', link: `/requests/${ensured.id}` }, caller.sub);
+  return picked;
 }
 
 async function verifyDeliveryCodeLambda(event: ResolverEvent, caller: Caller) {
@@ -564,6 +643,13 @@ async function verifyDeliveryCodeLambda(event: ResolverEvent, caller: Caller) {
       await client.models.VolunteerProfile.update({ id: vp.id, hours: vp.hours + DELIVERY_HOURS_CREDIT });
     }
   }
+  const dOrg = unwrap(await client.models.Organisation.get({ id: ensured.orgId }), 'Load organisation');
+  await notifyUsers(
+    client,
+    [ensured.donorId, ensured.volunteerId, dOrg?.ownerId],
+    { kind: 'delivered', title: `Delivered to ${dOrg?.name ?? 'the home'}`, body: 'Thank you for giving.', link: `/requests/${ensured.id}` },
+    caller.sub,
+  );
 
   return updated;
 }
@@ -587,7 +673,7 @@ async function sendRequestMessageLambda(event: ResolverEvent, caller: Caller) {
   const { reqRecord, role } = await loadParticipantContext(client, requestId, caller.sub);
   if (reqRecord.status === 'cancelled') throw new Error('Request is cancelled.');
 
-  return unwrap(
+  const sent = unwrap(
     await client.models.Message.create({
       requestId,
       senderId: caller.sub,
@@ -597,6 +683,14 @@ async function sendRequestMessageLambda(event: ResolverEvent, caller: Caller) {
     }),
     'Send message',
   );
+  const chatOrg = unwrap(await client.models.Organisation.get({ id: reqRecord.orgId }), 'Load organisation');
+  await notifyUsers(
+    client,
+    [reqRecord.donorId, reqRecord.volunteerId, chatOrg?.ownerId],
+    { kind: 'message', title: 'New chat message', body: parsed.data.text.slice(0, 80), link: `/requests/${requestId}` },
+    caller.sub,
+  );
+  return sent;
 }
 
 // --- Public ------------------------------------------------------------------------------
@@ -683,6 +777,42 @@ export const handler = async (event: ResolverEvent) => {
       return confirmBookingLambda(event, getCaller(event));
     case 'issueCertificate':
       return issueCertificateLambda(getCaller(event));
+    case 'getHomeTasks':
+      return getHomeTasksLambda(getCaller(event));
+    case 'listNotifications':
+      return listNotificationsLambda(getCaller(event));
+    case 'markNotificationsRead':
+      return markNotificationsReadLambda(event, getCaller(event));
+    case 'updateMyProfile':
+      return updateMyProfileLambda(event, getCaller(event));
+    case 'updateListingSecure':
+      return updateListingLambda(event, getCaller(event));
+    case 'withdrawListing':
+      return withdrawListingLambda(event, getCaller(event));
+    case 'cancelDelivery':
+      return cancelDeliveryLambda(event, getCaller(event));
+    case 'releasePickup':
+      return releasePickupLambda(event, getCaller(event));
+    case 'unlockDelivery':
+      return unlockDeliveryLambda(event, getCaller(event));
+    case 'setNeedStatus':
+      return setNeedStatusLambda(event, getCaller(event));
+    case 'listOffers':
+      return listOffersLambda(getCaller(event));
+    case 'respondToOffer':
+      return respondToOfferLambda(event, getCaller(event));
+    case 'createReport':
+      return createReportLambda(event, getCaller(event));
+    case 'listReports':
+      return listReportsLambda();
+    case 'resolveReport':
+      return resolveReportLambda(event, getCaller(event));
+    case 'listUsersAdmin':
+      return listUsersAdminLambda(event);
+    case 'suspendUser':
+      return suspendUserLambda(event, getCaller(event));
+    case 'listStuckDeliveries':
+      return listStuckDeliveriesLambda();
     case 'getPooledRoute':
       return getPooledRouteLambda(getCaller(event));
     case 'listVolunteerApprovals':

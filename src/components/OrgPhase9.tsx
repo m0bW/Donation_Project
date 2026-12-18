@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Booking, Organisation } from '../../shared/types';
 import { api, type ApprovalView, type SessionView } from '../lib/api';
+import { useT } from '../i18n';
 import { formatWhen } from './VolunteerPhase9';
-import { Badge, Button, EmptyState, Field, Notice, Panel, Section, inputClass } from './ui';
+import { Badge, Button, CheckRow, EmptyState, Field, Notice, Panel, Section, inputClass } from './ui';
 
-/** Volunteers asking to join this home's sessions. */
+/**
+ * Volunteers asking to be approved by this home. Approving vouches for the person: staff must have
+ * seen their original photo ID in person (a Cedar trust rule on the server checks this too).
+ */
 export function VolunteerRequestsPanel({ org }: { org: Organisation }) {
   const [approvals, setApprovals] = useState<ApprovalView[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [idSeen, setIdSeen] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api
@@ -19,9 +25,12 @@ export function VolunteerRequestsPanel({ org }: { org: Organisation }) {
 
   const review = async (id: string, status: 'approved' | 'rejected') => {
     setBusy(id);
+    setError(null);
     try {
-      await api.reviewApproval(id, status);
+      await api.reviewApproval(id, status, idSeen[id] === true);
       load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save.');
     } finally {
       setBusy(null);
     }
@@ -31,9 +40,14 @@ export function VolunteerRequestsPanel({ org }: { org: Organisation }) {
   const approved = approvals.filter((a) => a.status === 'approved');
 
   return (
-    <Panel tone="quiet" title="Volunteers for your sessions" description={pending.length ? `${pending.length} waiting for you` : undefined}>
+    <Panel
+      tone="quiet"
+      title="Volunteers asking to join"
+      description={pending.length ? `${pending.length} waiting. Approve only after you have seen their photo ID in person.` : undefined}
+    >
+      {error && <Notice tone="error" className="mb-3">{error}</Notice>}
       {approvals.length === 0 ? (
-        <p className="text-[15px] text-ink-500">Volunteers who ask to help at your sessions appear here.</p>
+        <p className="text-[15px] text-ink-500">Volunteers who ask you to check their ID, or to help at your sessions, appear here.</p>
       ) : (
         <ul className="space-y-3">
           {pending.map((a) => (
@@ -42,8 +56,13 @@ export function VolunteerRequestsPanel({ org }: { org: Organisation }) {
               <p className="text-sm text-ink-500">
                 {a.volunteerArea}, {a.volunteerHours} hours given{a.volunteerSkills.length ? `, ${a.volunteerSkills.map((s) => s.replace(/_/g, ' ')).join(', ')}` : ''}
               </p>
+              <div className="mt-3">
+                <CheckRow checked={idSeen[a.id] === true} onChange={(v) => setIdSeen((m) => ({ ...m, [a.id]: v }))}>
+                  I saw their original photo ID (Aadhaar, PAN, driving licence, voter ID or passport) in person and the name matches.
+                </CheckRow>
+              </div>
               <div className="mt-3 flex gap-2">
-                <Button variant="approve" size="sm" loading={busy === a.id} onClick={() => review(a.id, 'approved')}>
+                <Button variant="approve" size="sm" loading={busy === a.id} disabled={idSeen[a.id] !== true} onClick={() => review(a.id, 'approved')}>
                   Approve
                 </Button>
                 <Button variant="danger" size="sm" disabled={busy === a.id} onClick={() => review(a.id, 'rejected')}>
@@ -54,7 +73,7 @@ export function VolunteerRequestsPanel({ org }: { org: Organisation }) {
           ))}
           {approved.length > 0 && (
             <li className="pt-1 text-sm text-ink-500">
-              Approved: {approved.map((a) => a.volunteerName).join(', ')}
+              ID checked and approved: {approved.map((a) => a.volunteerName).join(', ')}
             </li>
           )}
         </ul>
@@ -142,6 +161,7 @@ function defaultStart() {
 
 /** Post timed sessions, then confirm attendance and hours afterwards. */
 export function OrgSessionsSection({ org }: { org: Organisation }) {
+  const t = useT();
   const approved = org.status === 'approved';
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [open, setOpen] = useState(false);
@@ -189,7 +209,7 @@ export function OrgSessionsSection({ org }: { org: Organisation }) {
 
   return (
     <Section
-      title="Volunteer sessions"
+      title={t('org.sessions')}
       description="Timed sessions where approved volunteers give their time. Afterwards, confirm who came; their hours count towards their certificate."
       actions={
         approved && !open ? (

@@ -21,6 +21,12 @@ export interface User {
   adultConfirmed: boolean;
   isDemo?: boolean;
   createdAt: string;
+  /** Sessions issued before this time are rejected (set when the password changes). */
+  passwordChangedAt?: string;
+  /** Set by an admin: the account can't sign in or act. */
+  suspended?: boolean;
+  /** Set when the person enters the 6-digit code sent to their email. */
+  emailVerifiedAt?: string;
 }
 
 export type PublicUserView = Omit<User, 'addressPrivate' | 'lat' | 'lng'>;
@@ -49,8 +55,47 @@ export interface Organisation {
   reviewedBy?: string;
   reviewedAt?: string;
   rejectionReason?: string;
+  /** Legal registration, checked by an admin before approval. */
+  registrationType?: OrgRegistrationType;
+  registrationNumber?: string;
+  /** NGO Darpan unique ID (NITI Aayog), when the home has one. */
+  darpanId?: string;
+  contactPhone?: string;
+  /** Private media key of the uploaded registration certificate (admin and owner only). */
+  certificateKey?: string;
+  verification?: OrgVerification;
   isDemo?: boolean;
   createdAt: string;
+}
+
+export type OrgRegistrationType = 'cci' | 'trust' | 'society' | 'section8';
+
+/** What the admin actually checked before approving a home. All three are required. */
+export interface OrgVerification {
+  certificateChecked: boolean;
+  registrationChecked: boolean;
+  phoneChecked: boolean;
+  note?: string;
+  checkedBy: string;
+  checkedAt: string;
+}
+
+/** What other people can see about how far a person has been verified. */
+export interface TrustSummary {
+  emailVerified: boolean;
+  /** Names of homes whose staff saw this volunteer's photo ID in person. */
+  idCheckedBy: string[];
+  completedDeliveries: number;
+  /** Volunteer hours confirmed by homes (sessions and deliveries). */
+  confirmedHours: number;
+  activePickups: number;
+}
+
+export interface EmailVerification {
+  userId: string;
+  codeHash: string;
+  expiresAt: string;
+  attempts: number;
 }
 
 export interface VolunteerApproval {
@@ -58,6 +103,9 @@ export interface VolunteerApproval {
   orgId: string;
   userId: string;
   status: ApprovalStatus;
+  /** Staff confirmed they saw the volunteer's original photo ID in person and the name matched. */
+  idChecked?: boolean;
+  idCheckedBy?: string;
   reviewedAt?: string;
   createdAt?: string;
   isDemo?: boolean;
@@ -99,6 +147,10 @@ export interface Listing {
   pickupSlot?: string;
   /** Donor's choice: drop it off themselves, or have an 18+ volunteer collect it. */
   deliveryPreference?: DeliveryMode;
+  /** "I can give this": the need item the donor offered this listing to (the home accepts or declines). */
+  offeredToNeedItemId?: string;
+  /** Why a listing left circulation: removed by an admin, or withdrawn by the donor. */
+  removedReason?: 'admin' | 'withdrawn';
   addressPrivate?: string;
   lat?: number;
   lng?: number;
@@ -238,4 +290,84 @@ export interface CustodyCodesResponse {
   deliveryCode?: string;
   locked: boolean;
   attemptsRemaining: number;
+}
+
+// --- Usability: notifications, account recovery, to-do list -------------------------------
+
+export type NotificationKind =
+  | 'org_reviewed'
+  | 'reserved'
+  | 'offer_received'
+  | 'offer_declined'
+  | 'claimed'
+  | 'picked_up'
+  | 'delivered'
+  | 'released'
+  | 'cancelled'
+  | 'unlocked'
+  | 'message'
+  | 'approval_requested'
+  | 'approval_reviewed'
+  | 'hours_confirmed'
+  | 'report_resolved'
+  | 'org_submitted';
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  kind: NotificationKind;
+  title: string;
+  body?: string;
+  /** In-app path to open, e.g. /requests/req-123 */
+  link?: string;
+  createdAt: string;
+  readAt?: string;
+}
+
+export interface PasswordReset {
+  /** sha256 of the one-time token; the token itself is never stored. */
+  tokenHash: string;
+  userId: string;
+  expiresAt: string;
+  usedAt?: string;
+}
+
+export type TaskRole = 'donor' | 'volunteer' | 'organisation' | 'admin' | 'everyone';
+
+/** One inline button on a to-do item; runs an API call, then the list refreshes. */
+export interface TaskAction {
+  label: string;
+  method: 'POST' | 'PATCH';
+  path: string;
+  body?: Record<string, unknown>;
+  tone?: 'primary' | 'secondary' | 'danger';
+}
+
+/** One "what to do next" line on the home screen. */
+export interface HomeTask {
+  id: string;
+  role: TaskRole;
+  /** Lower comes first. */
+  priority: number;
+  title: string;
+  detail?: string;
+  href?: string;
+  hrefLabel?: string;
+  actions?: TaskAction[];
+  tone?: 'urgent' | 'normal' | 'done';
+}
+
+// --- Admin tools ---------------------------------------------------------------------------
+export type ReportTargetType = 'listing' | 'need' | 'message' | 'user' | 'organisation';
+
+export interface Report {
+  id: string;
+  reporterId: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: string;
+  status: 'open' | 'removed' | 'dismissed';
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
 }

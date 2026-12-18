@@ -32,7 +32,7 @@ backend.secureApi.addEnvironment('USER_POOL_ID', userPool.userPoolId);
 backend.secureApi.addEnvironment('MEDIA_BUCKET_NAME', bucket.bucketName);
 secureLambda.addToRolePolicy(
   new PolicyStatement({
-    actions: ['cognito-idp:AdminAddUserToGroup', 'cognito-idp:AdminRemoveUserFromGroup'],
+    actions: ['cognito-idp:AdminAddUserToGroup', 'cognito-idp:AdminRemoveUserFromGroup', 'cognito-idp:AdminDisableUser', 'cognito-idp:AdminEnableUser'],
     resources: [userPool.userPoolArn],
   }),
 );

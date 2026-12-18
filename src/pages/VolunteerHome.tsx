@@ -9,7 +9,7 @@ import {
 } from '../../shared/constants';
 import type { DeliveryFeedItem } from '../../shared/requests';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
-import { CertificatePanel, PooledRouteSection, SessionsSection } from '../components/VolunteerPhase9';
+import { CertificatePanel, IdCheckPanel, PooledRouteSection, SessionsSection } from '../components/VolunteerPhase9';
 import { slotLabel } from '../components/cards';
 import {
   Badge,
@@ -28,6 +28,7 @@ import {
   inputClass,
 } from '../components/ui';
 import { ApiError, api, type VolunteerPublicSummary } from '../lib/api';
+import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 
 const HELP_LABEL: Record<string, string> = { delivery: 'Pickups and deliveries', time: 'Time at a home', both: 'Deliveries and time' };
@@ -126,6 +127,7 @@ function EnrolmentForm({ onSaved, onCancel }: { onSaved: () => Promise<void>; on
 }
 
 function FeedCard({ item, onClaim, claiming }: { item: DeliveryFeedItem; onClaim: () => void; claiming: boolean }) {
+  const t = useT();
   return (
     <li className="grid gap-4 rounded-[var(--radius-card)] bg-white p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="min-w-0">
@@ -159,13 +161,14 @@ function FeedCard({ item, onClaim, claiming }: { item: DeliveryFeedItem; onClaim
         </p>
       </div>
       <Button onClick={onClaim} loading={claiming}>
-        Claim this pickup
+        {t('vol.claim')}
       </Button>
     </li>
   );
 }
 
 export function VolunteerHome() {
+  const t = useT();
   const { user, volunteerProfile, refreshMe } = useAuth();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
@@ -226,8 +229,8 @@ export function VolunteerHome() {
   return (
     <>
       <PageHeader
-        title="Volunteer"
-        description="Adults 18 and over collect items from donors and drop them at homes, or give time at sessions. Partner homes check ID in person."
+        title={t('vol.title')}
+        description={t('vol.body')}
       />
 
       <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[20rem_minmax(0,1fr)]">
@@ -272,7 +275,7 @@ export function VolunteerHome() {
               onCancel={isVolunteer ? () => setEditing(false) : undefined}
             />
           )}
-          {user && <ActiveRequestsSection title="Your deliveries" />}
+          {user && <ActiveRequestsSection title={t('vol.deliveries')} />}
           {isVolunteer && <CertificatePanel />}
         </aside>
 
@@ -280,8 +283,8 @@ export function VolunteerHome() {
           {isVolunteer && <PooledRouteSection />}
           {isVolunteer && (
             <Section
-              title="Pickups near you"
-              description="Reserved by verified homes, waiting for an 18+ volunteer. Claiming reveals the donor's exact address to you only."
+              title={t('vol.pickups')}
+              description="Reserved by verified homes, waiting for an ID-checked volunteer. Claiming reveals the donor's exact address to you only."
               actions={
                 <label className="flex items-center gap-2 text-[15px] text-ink-700">
                   <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="h-4 w-4 accent-neel-600" />
@@ -290,6 +293,11 @@ export function VolunteerHome() {
               }
             >
               {message && <Notice tone={message.tone} className="mb-4">{message.text}</Notice>}
+              {eligible && (
+                <div className="mb-5">
+                  <IdCheckPanel />
+                </div>
+              )}
               {!eligible && !loadingFeed ? (
                 <EmptyState title="Deliveries are off for your profile">
                   Your profile says you help with time only. Edit your profile to add pickups and deliveries.

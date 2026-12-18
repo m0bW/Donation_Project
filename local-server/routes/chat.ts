@@ -3,6 +3,7 @@ import type { Express, Response } from 'express';
 import { sendMessageSchema } from '../../shared/schemas';
 import type { Message } from '../../shared/types';
 import { type AuthenticatedRequest, hmac, requireAuth, safeEqual } from '../auth';
+import { notify } from '../notifications';
 import { emitRequestEvent, subscribeRequestEvents } from '../requestEvents';
 import type { LocalStore } from '../store';
 import { getParticipantRole } from './custody';
@@ -87,6 +88,7 @@ export function registerChatRoutes(app: Express, store: LocalStore) {
     state.messages.push(msg);
     store.save();
     emitRequestEvent(reqRecord.id, 'message', msg);
+    notify(store, [reqRecord.donorId, reqRecord.volunteerId, org?.ownerId], { kind: 'message', title: `New message from ${caller.name}`, body: msg.text.slice(0, 120), link: `/requests/${reqRecord.id}` }, { exclude: caller.id, collapse: true });
     res.status(201).json({ message: msg });
   });
 

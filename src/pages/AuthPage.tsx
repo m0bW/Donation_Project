@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Building2, HandHeart, PackageOpen, ShieldCheck } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Building2, CircleDashed, HandHeart, PackageOpen, ShieldCheck } from 'lucide-react';
 import {
   HYDERABAD_AREA_NAMES,
   SELF_ASSIGNABLE_ROLES,
@@ -9,7 +9,10 @@ import {
   type SelfAssignableRole,
   type VolunteerHelpType,
 } from '../../shared/constants';
-import { Badge, Button, CheckRow, Field, Notice, PageHeader, Panel, ToggleChip, cx, inputClass } from '../components/ui';
+import { Badge, Button, CheckRow, Field, Notice, PageHeader, Panel, TextLink, ToggleChip, cx, inputClass } from '../components/ui';
+import { useT } from '../i18n';
+import { rememberDevCode } from './VerifyEmailPage';
+import { setStoredToken } from '../lib/api';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -21,8 +24,139 @@ const ROLE_INFO: Record<SelfAssignableRole, { label: string; body: string; Icon:
 
 const HELP_LABEL: Record<VolunteerHelpType, string> = { delivery: 'Deliveries', time: 'Time at a home', both: 'Both' };
 
+/** Item 5: edit name, locality and private address; change password. */
+function DetailsPanel() {
+  const { user, refreshMe } = useAuth();
+  const t = useT();
+  const [name, setName] = useState(user?.name ?? '');
+  const [area, setArea] = useState(user?.area ?? HYDERABAD_AREA_NAMES[0]);
+  const [address, setAddress] = useState(user?.addressPrivate ?? '');
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [msg, setMsg] = useState<{ where: 'details' | 'password'; tone: 'success' | 'error'; text: string } | null>(null);
+  const [busy, setBusy] = useState<'details' | 'password' | null>(null);
+
+  const saveDetails = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy('details');
+    setMsg(null);
+    try {
+      await api.updateProfile({ name, area, addressPrivate: address });
+      await refreshMe();
+      setMsg({ where: 'details', tone: 'success', text: t('account.saved') });
+    } catch (err) {
+      setMsg({ where: 'details', tone: 'error', text: err instanceof Error ? err.message : 'Could not save.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const changePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy('password');
+    setMsg(null);
+    try {
+      const res = await api.changePassword({ currentPassword: current, newPassword: next });
+      setStoredToken(res.token);
+      setCurrent('');
+      setNext('');
+      setMsg({ where: 'password', tone: 'success', text: t('account.passwordChanged') });
+    } catch (err) {
+      setMsg({ where: 'password', tone: 'error', text: err instanceof Error ? err.message : 'Could not change it.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6 lg:col-span-1">
+      <form onSubmit={saveDetails}>
+        <Panel title={t('account.details')}>
+          <div className="space-y-4">
+            <Field label={t('account.name')} htmlFor="acc-name">
+              <input id="acc-name" required minLength={2} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+            </Field>
+            <Field label={t('account.area')} htmlFor="acc-area">
+              <select id="acc-area" className={inputClass} value={area} onChange={(e) => setArea(e.target.value)}>
+                {HYDERABAD_AREA_NAMES.map((a) => (
+                  <option key={a}>{a}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t('account.address')} htmlFor="acc-addr" hint={t('account.addressHint')}>
+              <input id="acc-addr" className={inputClass} value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" />
+            </Field>
+            {msg?.where === 'details' && <Notice tone={msg.tone}>{msg.text}</Notice>}
+            <Button type="submit" loading={busy === 'details'}>
+              {t('account.save')}
+            </Button>
+          </div>
+        </Panel>
+      </form>
+      <form onSubmit={changePassword}>
+        <Panel title={t('account.password')}>
+          <div className="space-y-4">
+            <Field label={t('account.currentPassword')} htmlFor="acc-cur">
+              <input id="acc-cur" type="password" required className={inputClass} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
+            </Field>
+            <Field label={t('account.newPassword')} htmlFor="acc-new" hint={t('account.passwordHint')}>
+              <input id="acc-new" type="password" required minLength={8} className={inputClass} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
+            </Field>
+            {msg?.where === 'password' && <Notice tone={msg.tone}>{msg.text}</Notice>}
+            <Button type="submit" variant="secondary" loading={busy === 'password'}>
+              {t('account.password')}
+            </Button>
+          </div>
+        </Panel>
+      </form>
+    </div>
+  );
+}
+
+/** Each trust check this person has passed, and how to do the ones they haven't. */
+function TrustChecks() {
+  const t = useT();
+  const { user, volunteerProfile, trust } = useAuth();
+  if (!user) return null;
+  const delivers = volunteerProfile?.helpTypes.some((h) => h === 'delivery' || h === 'both');
+  const rows: { done: boolean; text: string; href?: string }[] = [
+    { done: Boolean(user.emailVerifiedAt), text: user.emailVerifiedAt ? t('trust.emailVerified') : t('trust.needEmail'), href: '/verify-email?next=/auth' },
+    { done: true, text: 'You confirmed you are 18 or older.' },
+  ];
+  if (user.roles.includes('volunteer') && delivers) {
+    const by = trust?.idCheckedBy ?? [];
+    rows.push({ done: by.length > 0, text: by.length ? t('trust.idChecked', { homes: by.join(', ') }) : t('trust.needId'), href: '/volunteer' });
+  }
+  if (trust && trust.completedDeliveries > 0) rows.push({ done: true, text: t('trust.deliveries', { n: trust.completedDeliveries }) });
+  if (volunteerProfile && volunteerProfile.hours > 0) rows.push({ done: true, text: t('trust.hours', { n: volunteerProfile.hours }) });
+  rows.push({ done: true, text: 'Your exact address is never shown publicly.' });
+
+  return (
+    <Panel tone="quiet" title={t('trust.panelTitle')} description={t('trust.panelBody')}>
+      <ul className="space-y-2.5 text-[15px] text-ink-700">
+        {rows.map((r) => (
+          <li key={r.text} className="flex gap-2.5">
+            {r.done ? (
+              <ShieldCheck className="mt-0.5 h-[18px] w-[18px] shrink-0 text-neem-600" aria-hidden />
+            ) : (
+              <CircleDashed className="mt-0.5 h-[18px] w-[18px] shrink-0 text-haldi-800" aria-hidden />
+            )}
+            {r.done || !r.href ? (
+              <span>{r.text}</span>
+            ) : (
+              <Link to={r.href} className="font-semibold text-neel-700 underline underline-offset-4">
+                {r.text}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 function AccountView() {
-  const { user, volunteerProfile, refreshMe } = useAuth();
+  const { user, refreshMe } = useAuth();
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [busyRole, setBusyRole] = useState<string | null>(null);
   if (!user) return null;
@@ -91,24 +225,9 @@ function AccountView() {
           {message && <Notice tone={message.tone} className="mt-4">{message.text}</Notice>}
         </Panel>
 
-        <Panel tone="quiet" title="Safety">
-          <ul className="space-y-2 text-sm text-ink-700">
-            <li className="flex gap-2">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neem-600" aria-hidden />
-              You confirmed you are 18 or older.
-            </li>
-            {volunteerProfile && (
-              <li className="flex gap-2">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neem-600" aria-hidden />
-                Volunteer profile active, {volunteerProfile.hours} confirmed hours.
-              </li>
-            )}
-            <li className="flex gap-2">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neem-600" aria-hidden />
-              Your exact address is never shown publicly.
-            </li>
-          </ul>
-        </Panel>
+        <DetailsPanel />
+
+        <TrustChecks />
       </div>
     </>
   );
@@ -116,14 +235,18 @@ function AccountView() {
 
 export function AuthPage() {
   const { user, setSession } = useAuth();
+  const t = useT();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [params] = useSearchParams();
+  const nextPath = params.get('next')?.startsWith('/') ? params.get('next')! : '/home';
+  const presetRole = params.get('role') as SelfAssignableRole | null;
+  const [mode, setMode] = useState<'login' | 'signup'>(params.get('mode') === 'signup' ? 'signup' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [area, setArea] = useState(HYDERABAD_AREA_NAMES[0]);
   const [addressPrivate, setAddressPrivate] = useState('');
-  const [roles, setRoles] = useState<SelfAssignableRole[]>(['donor']);
+  const [roles, setRoles] = useState<SelfAssignableRole[]>(presetRole && SELF_ASSIGNABLE_ROLES.includes(presetRole) ? [presetRole] : ['donor']);
   const [adult, setAdult] = useState(false);
   const [helpTypes, setHelpTypes] = useState<VolunteerHelpType[]>(['delivery']);
   const [freeSlots, setFreeSlots] = useState<string[]>(['sat_am']);
@@ -143,7 +266,7 @@ export function AuthPage() {
       if (mode === 'login') {
         const res = await api.login({ email, password });
         setSession(res.token, res.user, res.volunteerProfile, res.organisations);
-        navigate('/donor');
+        navigate(nextPath);
         return;
       }
       if (!adult) throw new Error('Confirm that you are 18 or older to join.');
@@ -162,7 +285,9 @@ export function AuthPage() {
         volunteerSkills: isVol ? skills.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
       });
       setSession(res.token, res.user, res.volunteerProfile);
-      navigate(roles.includes('organisation') ? '/org' : '/donor');
+      rememberDevCode(res.devVerificationCode);
+      const after = params.get('next') ? nextPath : roles.includes('organisation') ? '/register-home' : '/home';
+      navigate(`/verify-email?next=${encodeURIComponent(after)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
@@ -210,12 +335,12 @@ export function AuthPage() {
               }}
               className={cx('-mb-px border-b-[3px] pb-2.5 text-base font-semibold', mode === m ? 'border-haldi-500 text-ink-900' : 'border-transparent text-ink-500 hover:text-ink-900')}
             >
-              {m === 'login' ? 'Sign in' : 'Create account'}
+              {m === 'login' ? t('auth.signInTab') : t('auth.createTab')}
             </button>
           ))}
         </div>
 
-        <h2 className="type-display mb-2 text-[2rem]">{mode === 'login' ? 'Welcome back' : 'Join SevaSetu'}</h2>
+        <h2 className="type-display mb-2 text-[2rem]">{mode === 'login' ? t('auth.welcome') : t('auth.join')}</h2>
         <p className="mb-6 text-sm text-ink-500">
           {mode === 'login' ? 'Sign in with your email and password.' : 'Everyone on SevaSetu is 18 or older.'}
         </p>
@@ -236,10 +361,10 @@ export function AuthPage() {
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Email" htmlFor="email">
+            <Field label={t('auth.email')} htmlFor="email">
               <input id="email" type="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
             </Field>
-            <Field label="Password" htmlFor="password" hint={mode === 'signup' ? 'At least 8 characters.' : undefined}>
+            <Field label={t('auth.password')} htmlFor="password" hint={mode === 'signup' ? 'At least 8 characters.' : undefined}>
               <input
                 id="password"
                 type="password"
@@ -284,6 +409,12 @@ export function AuthPage() {
                 </div>
               </fieldset>
 
+              {roles.includes('organisation') && (
+                <Notice tone="info">
+                  {t('auth.orgNote')} <TextLink to="/register-home">{t('reg.title')}</TextLink>
+                </Notice>
+              )}
+
               {roles.includes('volunteer') && (
                 <Panel tone="quiet" className="!p-4">
                   <div className="space-y-4">
@@ -323,10 +454,15 @@ export function AuthPage() {
           {error && <Notice tone="error">{error}</Notice>}
 
           <Button type="submit" size="lg" className="w-full" loading={busy}>
-            {mode === 'login' ? 'Sign in' : 'Create account'}
+            {mode === 'login' ? t('auth.signInTab') : t('auth.createTab')}
           </Button>
           {mode === 'login' && (
-            <p className="text-center text-xs text-ink-500">Demo accounts use the password DemoPass123!, or pick a person from the demo switcher.</p>
+            <>
+              <p className="text-center text-[15px]">
+                <TextLink to="/forgot-password">{t('auth.forgot')}</TextLink>
+              </p>
+              <p className="text-center text-xs text-ink-500">Demo accounts use the password DemoPass123!, or pick a person from the demo switcher.</p>
+            </>
           )}
         </form>
       </div>

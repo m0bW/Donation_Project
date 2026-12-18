@@ -85,14 +85,47 @@ export const createOrganisationSchema = z.object({
   description: z.string().trim().min(10, 'Add a brief description of your work').max(400),
   area: areaSchema,
   address: z.string().trim().min(6, 'Street address is required for verified deliveries').max(220),
+  registrationType: z.enum(['cci', 'trust', 'society', 'section8'], {
+    errorMap: () => ({ message: 'Choose how the home is registered.' }),
+  }),
+  registrationNumber: z.string().trim().min(4, 'Enter the registration number from your certificate.').max(60),
+  darpanId: z
+    .string()
+    .trim()
+    .max(30)
+    .optional()
+    .transform((v) => v || undefined),
+  contactPhone: z
+    .string()
+    .trim()
+    .regex(/^(\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/, 'Enter a 10-digit Indian mobile number our team can call.'),
+  certificateKey: z
+    .string()
+    .regex(/^certificates\/[A-Za-z0-9:-]+\/[A-Za-z0-9-]+\.(jpg|png|webp|pdf)$/, 'Upload a photo or PDF of your registration certificate.'),
   adultStaffConfirmed: z.literal(true, {
     errorMap: () => ({ message: 'Only adult staff members may register an organisation.' }),
   }),
 });
 
+export const verifyEmailSchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from the email.'),
+});
+
+export const certificateUploadSchema = z.object({
+  fileName: z.string().trim().min(1).max(120),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], {
+    errorMap: () => ({ message: 'Upload a JPG, PNG, WebP or PDF file.' }),
+  }),
+  dataBase64: z.string().min(16).max(8_000_000),
+});
+
 export const reviewOrganisationSchema = z.object({
   status: z.enum(['approved', 'rejected']),
   rejectionReason: z.string().trim().max(240).optional(),
+  certificateChecked: z.boolean().optional(),
+  registrationChecked: z.boolean().optional(),
+  phoneChecked: z.boolean().optional(),
+  note: z.string().trim().max(400).optional(),
 });
 
 export const createNeedSchema = z.object({
@@ -152,6 +185,8 @@ export const listingDraftSchema = z.object({
 });
 
 export const createListingSchema = listingDraftSchema.extend({
+  /** "I can give this": offer the new listing straight to this need item. */
+  offerToNeedItemId: z.string().min(1).optional(),
   photoKeys: z.array(z.string().min(1)).max(4).default([]),
   pickupSlot: z.string().trim().max(40).optional(),
   deliveryPreference: z.enum(['donor', 'volunteer']).default('volunteer'),
@@ -235,9 +270,54 @@ export const createSessionSchema = z.object({
 
 export const reviewVolunteerApprovalSchema = z.object({
   status: z.enum(['approved', 'rejected']),
+  /** Staff saw the volunteer's original government photo ID in person and the name matched. */
+  idSeen: z.boolean().optional(),
 });
 
 export const confirmBookingSchema = z.object({
   attended: z.boolean(),
   hours: z.number().min(0).max(12).optional(),
 });
+
+// --- Usability: profile, passwords, listing edits, offers ---
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80).optional(),
+  area: areaSchema.optional(),
+  addressPrivate: z.string().trim().max(200).refine(noGovernmentId, { message: NO_ID_MESSAGE }).optional(),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Enter your current password.'),
+  newPassword: z.string().min(8, 'The new password must be at least 8 characters.'),
+});
+
+export const forgotPasswordSchema = z.object({ email: z.string().trim().email('Enter the email you signed up with.') });
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(20, 'This reset link is incomplete.'),
+  newPassword: z.string().min(8, 'The new password must be at least 8 characters.'),
+});
+
+export const updateListingSchema = listingDraftSchema
+  .partial()
+  .extend({
+    pickupSlot: z.string().trim().max(40).optional(),
+    deliveryPreference: z.enum(['donor', 'volunteer']).optional(),
+    addressPrivate: z.string().trim().max(200).refine(noGovernmentId, { message: NO_ID_MESSAGE }).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update.' });
+
+export const cancelRequestSchema = z.object({ reason: z.string().trim().max(200).optional() });
+
+export const respondToOfferSchema = z.object({ accept: z.boolean() });
+
+// --- Admin tools ---
+export const createReportSchema = z.object({
+  targetType: z.enum(['listing', 'need', 'message', 'user', 'organisation']),
+  targetId: z.string().min(1),
+  reason: z.string().trim().min(5, 'Say briefly what is wrong (at least 5 characters).').max(300),
+});
+
+export const resolveReportSchema = z.object({ action: z.enum(['remove', 'dismiss']) });
+
+export const suspendUserSchema = z.object({ suspended: z.boolean() });

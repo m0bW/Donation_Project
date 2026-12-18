@@ -40,7 +40,7 @@ Tick each line. Run it once at desktop width and once on a phone (or the browser
 
 ### Admin: Local Admin (Demo)
 - [ ] Admin tab is visible (it is hidden for everyone else).
-- [ ] Deccan Care Collective shows **Waiting for review**. **Approve** it, or **Reject** with a reason.
+- [ ] Deccan Care Collective shows **Waiting for review** with its registration number and phone. **Approve** stays disabled until all three checks are ticked (certificate, registration number, phone); or **Reject** with a reason.
 - [ ] **Remove** a listing; it disappears from Donate and Matches.
 - [ ] **Reset demo data** restores 3 organisations, 6 needs, 8 listings, 4 volunteers.
 - [ ] Sign-up can't create an admin (Account page has no admin role).
@@ -55,7 +55,7 @@ Tick each line. Run it once at desktop width and once on a phone (or the browser
 - [ ] Change a **Wanted** quantity and **Save**; setting it below what's pledged is refused.
 - [ ] **Find items for this** on a need item → Matches → **Reserve for this need**. The progress bar's pledged count goes up.
 - [ ] **Volunteer sessions**: **Post a session** for a future date. The past "Art and craft afternoon" shows Rohit; **Confirm hours**.
-- [ ] **Volunteers for your sessions**: approve Fatima Begum.
+- [ ] **Volunteers asking to join**: Fatima Begum is waiting. **Approve** stays disabled until you tick *I saw their original photo ID in person*.
 - [ ] When a volunteer has picked up an item: open it under **Items on their way** and read the **delivery code** to them.
 
 ### Donor: Ananya Rao
@@ -83,8 +83,30 @@ Tick each line. Run it once at desktop width and once on a phone (or the browser
 - [ ] Has both Donate and Volunteer features. Approved at Asha, so he can book Asha's sessions straight away.
 
 ### Anyone, signed out
+- [ ] `/` shows the landing page: three ways in (give, volunteer, run a home), a live urgent need, stats, how it works, what you can give, and a section for homes. Signed in, `/` goes to your Home screen; signing out returns here.
+- [ ] **For homes** (or *I run a children's home*) opens `/register-home`: one form creates the staff account and the home together, the home shows *Waiting for admin approval*, and the admin's bell says it asked to join. Opening `/org` signed out, or picking *Organisation staff* on sign-up, points to the same form.
 - [ ] Donate, Needs and Impact are readable; the volunteer roster asks you to sign in.
 - [ ] Impact: **Live activity only** hides the seeded demo numbers.
+
+### Trust checks (new accounts)
+- [ ] Sign up: you land on *Check your email*, and the demo code is shown on screen. Until you enter it, a yellow banner shows on every page and giving, claiming and posting are refused.
+- [ ] Register a home at `/register-home`: registration type and number, phone and a certificate (PDF or photo) are required; the email code is asked for in the same flow.
+- [ ] A new delivery volunteer sees *ID not checked yet* above the pickups and can't claim until a home ticks *I saw their original photo ID*. Then only one pickup at a time until two deliveries or four confirmed hours.
+- [ ] Account page, *Your trust checks*: email, 18+, ID checked by which home, deliveries and confirmed hours.
+- [ ] Need cards from checked homes show *Verified home*.
+
+### Everyday features (any account)
+- [ ] **Home** (`/home`) lists what to do next for every role you hold; buttons like *Approve*, *Confirm hours* and *Reserve* work in place.
+- [ ] **Bell**: reserving, claiming, picking up, delivering, chat messages, approvals and offers each ring the bell for the other people involved. *Mark all read* clears the count.
+- [ ] **Language**: the picker in the header switches English, తెలుగు and हिन्दी; the choice is remembered.
+- [ ] **First visit**: in a private window, the three-step guide opens once; *How it works* in the footer reopens it.
+- [ ] **Search**: Give and Needs pages filter by words, category and area (Needs also by urgency); the filters stay in the address bar.
+- [ ] **I can give this** (on any need that is still short): the give form opens with the home named; after posting, the home sees the offer on its Home and Organisation pages and can accept or decline. Accepting creates the delivery.
+- [ ] **Change your mind**: a donor can edit or withdraw an unreserved item from *Your items*; on a delivery page, the donor or home can cancel, the volunteer can hand a pickup back, and the home can reset a locked code.
+- [ ] **Homes** can close a need early and reopen it.
+- [ ] **Account** (`/account`): change name, area and pickup address; change password (other signed-in devices are signed out). *Forgot your password?* prints a reset link in the server console and, in demo mode, shows it on screen.
+- [ ] **Report a problem** (on needs, items and deliveries) appears for the admin under *Reports*; *Remove* takes the item down and tells the reporter.
+- [ ] **Admin**: *People* searches every account and can suspend one (they are signed out at once); *Stuck deliveries* lists locked or overdue deliveries with *Reset code* and *Cancel*.
 
 ## What only a real AWS deployment proves
 
@@ -97,5 +119,7 @@ These are coded, and typechecked against the real Amplify types, but can't run l
 - EventBridge one-shot schedules firing the pickup-timeout Lambda.
 - IAM least-privilege policies (Bedrock, Rekognition, Location, Scheduler, S3, Cognito).
 - Amplify Hosting, custom domain and HTTPS.
+- Password reset by email (Cognito sends the code) and suspension (Cognito disables the user).
+- Notification emails through SES (not built yet; in-app notifications work in both modes).
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for how to get there.

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Clock, Download, Users } from 'lucide-react';
-import type { Certificate } from '../../shared/types';
-import { api, type PooledRouteResponse, type SessionView } from '../lib/api';
+import { CalendarDays, Clock, Download, IdCard, Users } from 'lucide-react';
+import type { Certificate, Organisation } from '../../shared/types';
+import { api, type ApprovalView, type PooledRouteResponse, type SessionView } from '../lib/api';
+import { useT } from '../i18n';
 import { downloadCertificatePdf } from '../lib/certificatePdf';
 import { useAuth } from '../lib/auth';
 import { RouteMap } from './RouteMap';
@@ -13,6 +14,7 @@ export function formatWhen(iso: string) {
 
 /** Shown when the volunteer holds 2+ active pickups: one run, collect everything, then drop off. */
 export function PooledRouteSection() {
+  const t = useT();
   const [data, setData] = useState<PooledRouteResponse | null>(null);
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export function PooledRouteSection() {
   const { route, start } = data;
   return (
     <Section
-      title="Your pooled run"
+      title={t('vol.trip')}
       description={`${data.requestCount} pickups in one trip: collect everything first, then drop off. About ${route.totalKm} km and ${route.estimatedMinutes} minutes${route.source === 'amazon-location' ? ' by road (Amazon Location)' : ' (estimate)'}.`}
     >
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -53,6 +55,7 @@ export function PooledRouteSection() {
 
 /** Sessions at homes: ask a home for approval, then book; cancel before it starts. */
 export function SessionsSection({ onHoursChanged }: { onHoursChanged?: () => void }) {
+  const t = useT();
   const { volunteerProfile } = useAuth();
   const [sessions, setSessions] = useState<SessionView[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -83,7 +86,7 @@ export function SessionsSection({ onHoursChanged }: { onHoursChanged?: () => voi
   };
 
   return (
-    <Section title="Sessions at homes" description="Give time in person. Each home approves its volunteers once; after that you can book any of its sessions.">
+    <Section title={t('vol.sessions')} description="Give time in person. Each home approves its volunteers once; after that you can book any of its sessions.">
       {!givesTime && <Notice tone="info" className="mb-4">Your profile is set to deliveries only. Edit your profile and add "Time at a home" to join sessions.</Notice>}
       {message && <Notice tone={message.tone} className="mb-4">{message.text}</Notice>}
       {sessions === null ? (
@@ -208,5 +211,77 @@ export function CertificatePanel() {
         </div>
       )}
     </Panel>
+  );
+}
+
+/**
+ * Shown to delivery volunteers whose photo ID no home has seen yet. Pickups reveal a donor's home
+ * address, so a Cedar rule blocks claiming until a partner home has checked the ID in person.
+ */
+export function IdCheckPanel() {
+  const t = useT();
+  const { trust, refreshMe } = useAuth();
+  const [homes, setHomes] = useState<Organisation[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalView[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    void Promise.all([api.listOrganisations(), api.listApprovals()])
+      .then(([o, a]) => {
+        setHomes(o.organisations.filter((h) => h.status === 'approved'));
+        setApprovals(a.approvals);
+      })
+      .catch(() => undefined);
+  }, []);
+  useEffect(load, [load]);
+
+  if (!trust || trust.idCheckedBy.length > 0) return null;
+
+  const ask = async (orgId: string) => {
+    setBusy(orgId);
+    setError(null);
+    try {
+      await api.requestApproval(orgId);
+      load();
+      await refreshMe();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="rounded-[var(--radius-card)] border-l-4 border-haldi-500 bg-haldi-50 p-5">
+      <p className="flex items-center gap-2 font-semibold text-ink-900">
+        <IdCard className="h-5 w-5 text-haldi-800" aria-hidden />
+        {t('trust.idNotChecked')}
+      </p>
+      <p className="mt-2 max-w-2xl text-[15px] text-ink-700">{t('trust.idGate')}</p>
+      {error && <Notice tone="error" className="mt-3">{error}</Notice>}
+      <ul className="mt-4 divide-y divide-haldi-100">
+        {homes.map((h) => {
+          const status = approvals.find((a) => a.orgId === h.id)?.status;
+          return (
+            <li key={h.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+              <span>
+                <span className="font-semibold">{h.name}</span>
+                <span className="text-ink-500">, {h.area}</span>
+              </span>
+              {status === 'pending' ? (
+                <Badge tone="haldi">{t('trust.asked')}</Badge>
+              ) : status === 'rejected' ? (
+                <Badge tone="manjistha">Not approved</Badge>
+              ) : (
+                <Button variant="secondary" size="sm" loading={busy === h.id} onClick={() => void ask(h.id)}>
+                  {t('trust.askHome')}
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

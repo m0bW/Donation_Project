@@ -1,4 +1,7 @@
 import './env';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
 import { createAwsProvider, createSimulatorProvider } from './aiProvider';
 import { createLocalApp } from './app';
 import { createBedrockMatchRanker } from './matching';
@@ -13,6 +16,14 @@ const useAwsRoutes = process.env.LOCAL_USE_AWS_ROUTES === 'true';
 const routeRefiner = useAwsRoutes ? (await import('../shared/server/awsRoutes')).refineRouteWithAmazonLocation : undefined;
 const app = createLocalApp(store, { ai, matchRanker: useAws ? createBedrockMatchRanker() : undefined, routeRefiner });
 startPickupTimeoutSweeper(store);
+
+// Single-server hosting (EC2 or Lightsail): after `npm run build`, serve the website from the same
+// process as the API. In local development Vite serves the site instead and dist/ may not exist.
+const dist = fileURLToPath(new URL('../dist', import.meta.url));
+if (process.env.SERVE_WEB === 'true' && existsSync(dist)) {
+  app.use(express.static(dist, { index: false, maxAge: '1h' }));
+  app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(`${dist}/index.html`));
+}
 
 app.listen(port, () => {
   const state = store.getState();

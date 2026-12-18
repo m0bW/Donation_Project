@@ -1,4 +1,5 @@
 import { DEFAULT_PICKUP_TIMEOUT_MINUTES } from '../shared/constants';
+import { notify } from './notifications';
 import { emitRequestEvent } from './requestEvents';
 import type { LocalStore } from './store';
 
@@ -37,6 +38,10 @@ export function sweepPickupTimeouts(store: LocalStore, now = new Date()): string
     });
     released.push(r.id);
     emitRequestEvent(r.id, 'request', { status: r.status, timeline: r.timeline, reassigned: true });
+    const title = state.listings.find((l) => l.id === r.listingId)?.title ?? 'the item';
+    const orgOwner = state.organisations.find((o) => o.id === r.orgId)?.ownerId;
+    notify(store, [volunteer?.id], { kind: 'released', title: `Your pickup of ${title} was handed to someone else`, body: 'It was not confirmed in time.', link: '/volunteer' });
+    notify(store, [r.donorId, orgOwner], { kind: 'released', title: `Finding a new volunteer for ${title}`, body: 'The first volunteer did not collect it in time.', link: `/requests/${r.id}` });
   }
   if (released.length) store.save();
   return released;

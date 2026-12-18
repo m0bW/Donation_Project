@@ -17,6 +17,7 @@ import type {
   User,
 } from '../../shared/types';
 import { type AuthenticatedRequest, requireAuth } from '../auth';
+import { notify } from '../notifications';
 import { emitRequestEvent } from '../requestEvents';
 import type { DatabaseState, LocalStore } from '../store';
 import { signMediaUrl } from './listings';
@@ -303,6 +304,7 @@ export function registerCustodyRoutes(app: Express, store: LocalStore) {
       note: 'Volunteer confirmed pickup from donor using pickup code.',
     });
     store.save();
+    notify(store, [reqRecord.donorId, state.organisations.find((o) => o.id === reqRecord.orgId)?.ownerId], { kind: 'picked_up', title: `${caller.name} collected the item`, body: 'It is on its way to the home.', link: `/requests/${reqRecord.id}` });
 
     const detail = presentRequestDetail(state, reqRecord, caller, 'volunteer');
     emitRequestEvent(reqRecord.id, 'request', {
@@ -379,6 +381,7 @@ export function registerCustodyRoutes(app: Express, store: LocalStore) {
 
     completeDelivery(state, reqRecord, actorRole);
     store.save();
+    notify(store, [reqRecord.donorId, reqRecord.volunteerId, state.organisations.find((o) => o.id === reqRecord.orgId)?.ownerId], { kind: 'delivered', title: 'Delivered. Thank you!', body: 'The home received the item.', link: `/requests/${reqRecord.id}` }, { exclude: caller.id });
 
     const detail = presentRequestDetail(state, reqRecord, caller, actorRole);
     emitRequestEvent(reqRecord.id, 'request', {

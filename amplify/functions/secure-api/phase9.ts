@@ -76,8 +76,19 @@ export async function reviewVolunteerApprovalLambda(event: ResolverEvent, caller
   const approval = unwrap(await client.models.VolunteerApproval.get({ id: String(event.arguments.id) }), 'Load approval');
   if (!approval) throw new Error('Approval request not found.');
   await approvedOrgOwnedBy(approval.orgId, caller);
+  const approving = parsed.data.status === 'approved';
+  // Same rule as Cedar policy "volunteer-id-not-seen": approving vouches for the person.
+  if (approving && parsed.data.idSeen !== true) {
+    throw new Error('Forbidden: confirm you saw their original photo ID in person before approving.');
+  }
   return unwrap(
-    await client.models.VolunteerApproval.update({ id: approval.id, status: parsed.data.status, reviewedAt: new Date().toISOString() }),
+    await client.models.VolunteerApproval.update({
+      id: approval.id,
+      status: parsed.data.status,
+      reviewedAt: new Date().toISOString(),
+      idChecked: approving,
+      idCheckedBy: approving ? caller.sub : null,
+    }),
     'Review approval',
   );
 }

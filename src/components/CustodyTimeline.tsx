@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Check, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import type { CustodyCodesResponse, RequestDetailView } from '../../shared/types';
+import { useT } from '../i18n';
 import { Badge, Button, Field, Notice, Panel, cx, inputClass } from './ui';
 
 function formatTime(iso: string) {
@@ -27,6 +28,7 @@ export function CustodyTimeline({
   onVerifyPickup: (code: string) => Promise<void>;
   onVerifyDelivery: (code: string) => Promise<void>;
 }) {
+  const t = useT();
   const [codeInput, setCodeInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +91,7 @@ export function CustodyTimeline({
         },
       ]
     : [
-        { id: 'pending', label: 'Reserved for self-delivery', done: true },
+        { id: 'pending', label: 'Reserved: the donor brings it', done: true },
         {
           id: 'delivered',
           label: 'Delivered to organisation (code verified)',
@@ -127,7 +129,7 @@ export function CustodyTimeline({
             <span className="type-display text-[2rem] tracking-[0.22em] text-neem-700" data-testid="delivery-code">
               {codes.deliveryCode}
             </span>
-            <Badge tone="neem">Handoff verification</Badge>
+            <Badge tone="neem">Check the code</Badge>
           </div>
         </Panel>
       )}
@@ -198,7 +200,7 @@ export function CustodyTimeline({
       )}
 
       {request.locked && !canEnterPickup && !canEnterDelivery && (
-        <Notice tone="error" title="Custody code locked">
+        <Notice tone="error" title="Code entry locked">
           <span className="inline-flex items-center gap-1.5">
             <Lock className="h-4 w-4 shrink-0" aria-hidden />
             5 incorrect verification attempts were recorded on this request.
@@ -207,7 +209,7 @@ export function CustodyTimeline({
       )}
 
       {/* Custody Timeline */}
-      <Panel title="Chain of custody" description="Every handoff step is hashed and logged.">
+      <Panel title={t('del.steps')} description="Each step is confirmed with a code and recorded.">
         <ol className="space-y-4">
           {steps.map((step, idx) => {
             const event = request.timeline.find((t) => t.status === step.id);

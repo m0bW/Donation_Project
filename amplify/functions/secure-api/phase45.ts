@@ -9,6 +9,7 @@ import { reserveListingSchema, volunteerProfileSchema } from '../../../shared/sc
 import type { Listing, Need, NeedItem, Organisation, Request as DonationRequest, TimelineEvent, VolunteerProfile } from '../../../shared/types';
 import { claimRequestCond, reserveListingTx } from '../shared/atomic';
 import { schedulePickupTimeout } from './phase9';
+import { notifyUsers } from './usability';
 import { type Caller, type ResolverEvent, firstIssue, getDataClient, listAll, requireGroup, unwrap } from '../shared/lambdaUtils';
 
 const cognito = new CognitoIdentityProviderClient({});
@@ -99,6 +100,7 @@ export async function reserveListingLambda(event: ResolverEvent, caller: Caller)
       },
     ],
   });
+  await notifyUsers(client, [listing.donorId], { kind: 'reserved', title: `${org.name} reserved your ${listing.title}`, link: `/requests/${requestId}` });
   return { requestId, delivery };
 }
 
@@ -109,6 +111,14 @@ export async function acceptDeliveryRequestLambda(event: ResolverEvent, caller: 
   if (!profile?.adultConfirmed18Plus) throw new Error('Forbidden: 18+ volunteer enrolment is required.');
   if (!canVolunteerAcceptDeliveries(profile as unknown as VolunteerProfile)) {
     throw new Error('Forbidden: your help type must include deliveries.');
+  }
+  // Same rule as Cedar policy "id-not-checked": a partner home must have seen the volunteer's photo ID.
+  const approvals = unwrap(
+    await client.models.VolunteerApproval.list({ filter: { userId: { eq: caller.sub }, idChecked: { eq: true } } }),
+    'Check ID',
+  );
+  if (!approvals.some((a) => a.status === 'approved')) {
+    throw new Error('Forbidden: a partner home must see your photo ID in person before your first pickup.');
   }
   const requestId = String(event.arguments.requestId ?? '');
   const request = unwrap(await client.models.Request.get({ id: requestId }), 'Load request');
@@ -126,6 +136,12 @@ export async function acceptDeliveryRequestLambda(event: ResolverEvent, caller: 
   await claimRequestCond(requestId, caller.sub, timeline, deadline);
   const { scheduleName } = await schedulePickupTimeout(requestId, caller.sub).catch(() => ({ scheduleName: undefined }));
   if (scheduleName) await client.models.Request.update({ id: requestId, timeoutScheduleName: scheduleName });
+  const org = unwrap(await client.models.Organisation.get({ id: request.orgId }), 'Load organisation');
+  await notifyUsers(client, [request.donorId, org?.ownerId], {
+    kind: 'claimed',
+    title: `${user?.name ?? 'A volunteer'} will collect the item`,
+    link: `/requests/${requestId}`,
+  });
   return { requestId, status: 'accepted', pickupDeadline: deadline };
 }
 

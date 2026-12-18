@@ -1,7 +1,11 @@
-import { MapPin } from 'lucide-react';
-import { CATEGORY_LABELS, CONDITION_LABELS, VOLUNTEER_TIME_SLOTS, type AllowedCategory } from '../../shared/constants';
+import { Link } from 'react-router-dom';
+import { MapPin, ShieldCheck } from 'lucide-react';
+import { useT } from '../i18n';
+import { useAuth } from '../lib/auth';
+import { ReportButton } from './chrome';
+import { CONDITION_LABELS, VOLUNTEER_TIME_SLOTS, type AllowedCategory } from '../../shared/constants';
 import type { Need, NeedItem, PublicListing } from '../../shared/types';
-import { Badge, CategoryGlyph, SetuBar, UrgencyBadge, cx } from './ui';
+import { Badge, CategoryGlyph, SetuBar, UrgencyBadge, buttonClass, cx } from './ui';
 
 /** Category tiles for listings without a photo: quiet tints from the palette. */
 const CATEGORY_TILE: Record<AllowedCategory, string> = {
@@ -26,6 +30,7 @@ const STATUS: Record<PublicListing['status'], { tone: 'neem' | 'haldi' | 'neel' 
 };
 
 export function ListingCard({ listing, showStatus, row }: { listing: PublicListing; showStatus?: boolean; row?: boolean }) {
+  const t = useT();
   const photo = listing.photoUrls?.[0];
   return (
     <article
@@ -49,7 +54,7 @@ export function ListingCard({ listing, showStatus, row }: { listing: PublicListi
       </div>
       <div className={cx('flex min-w-0 flex-1 flex-col', row ? 'gap-1' : 'gap-2 p-4 sm:p-5')}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="type-compact text-[13px] text-ink-500">{CATEGORY_LABELS[listing.category]}</span>
+          <span className="type-compact text-[13px] text-ink-500">{t(`cat.${listing.category}`)}</span>
           {showStatus && <Badge tone={STATUS[listing.status].tone}>{STATUS[listing.status].label}</Badge>}
           {listing.aiAssisted && <Badge tone="haldi">AI drafted</Badge>}
         </div>
@@ -75,12 +80,23 @@ export function NeedCard({
   items,
   orgName,
   orgArea,
+  verifiedAt,
 }: {
   need: Need;
   items: NeedItem[];
   orgName?: string;
   orgArea?: string;
+  /** When SevaSetu finished checking the home's registration, certificate and phone. */
+  verifiedAt?: string;
 }) {
+  const t = useT();
+  const { user } = useAuth();
+  // Homes don't give to themselves; everyone else (signed in or not) sees the button.
+  const canGive = !user || user.roles.includes('donor') || !user.roles.includes('organisation');
+  const giveHref = (itemId: string) => {
+    const target = `/donor/new?offer=${itemId}`;
+    return user ? target : `/auth?mode=signup&role=donor&next=${encodeURIComponent(target)}`;
+  };
   return (
     <article className="rounded-[var(--radius-card)] bg-white p-5 sm:p-6">
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -92,6 +108,15 @@ export function NeedCard({
         <p className="mt-1 text-[15px] text-ink-500">
           <span className="font-semibold text-neel-600">{orgName}</span>
           {orgArea && <>, {orgArea}</>}
+          {verifiedAt && (
+            <span
+              className="ml-2 inline-flex translate-y-[2px] items-center gap-1 text-sm font-semibold text-neem-700"
+              title={t('trust.verifiedHomeDetail', { date: new Date(verifiedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) })}
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden />
+              {t('trust.verifiedHome')}
+            </span>
+          )}
         </p>
       )}
       <ul className="mt-5 space-y-5">
@@ -102,9 +127,17 @@ export function NeedCard({
               {item.title}
             </p>
             <SetuBar item={item} />
+            {canGive && need.status === 'open' && item.quantityWanted > Math.max(item.quantityPledged, item.quantityReceived) && (
+              <Link to={giveHref(item.id)} className={buttonClass('secondary', 'sm', 'mt-3')}>
+                {t('give.thisButton')}
+              </Link>
+            )}
           </li>
         ))}
       </ul>
+      <div className="mt-4">
+        <ReportButton targetType="need" targetId={need.id} compact />
+      </div>
     </article>
   );
 }

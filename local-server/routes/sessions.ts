@@ -3,6 +3,7 @@ import type { Express, Response } from 'express';
 import { confirmBookingSchema, createSessionSchema, reviewVolunteerApprovalSchema } from '../../shared/schemas';
 import type { Booking, Session, User, VolunteerApproval } from '../../shared/types';
 import { type AuthenticatedRequest, requireAuth } from '../auth';
+import { notify } from '../notifications';
 import { emitRequestEvent } from '../requestEvents';
 import { AtomicHttpError, withStoreLock } from '../requests';
 import type { DatabaseState, LocalStore } from '../store';
@@ -89,8 +90,12 @@ export function registerSessionRoutes(app: Express, store: LocalStore) {
   app.post('/api/organisations/:orgId/approvals', requireAuth, (req: AuthenticatedRequest, res) => {
     const state = store.getState();
     const user = req.currentUser!;
-    const problem = volunteerCanGiveTime(state, user);
-    if (problem) return fail(res, 403, problem);
+    // Any adult volunteer may ask: an approval is also how a home records that it saw their photo ID,
+    // which delivery volunteers need before their first pickup.
+    if (!user.roles.includes('volunteer')) return fail(res, 403, 'Only volunteers can ask a home to approve them.');
+    if (!state.volunteerProfiles.find((v) => v.userId === user.id)?.adultConfirmed18Plus) {
+      return fail(res, 403, 'Complete your 18+ volunteer profile first.');
+    }
     const org = state.organisations.find((o) => o.id === req.params.orgId);
     if (!org || org.status !== 'approved') return fail(res, 404, 'Organisation not found.');
 
@@ -105,6 +110,7 @@ export function registerSessionRoutes(app: Express, store: LocalStore) {
     };
     state.volunteerApprovals.push(approval);
     store.save();
+    notify(store, [org.ownerId], { kind: 'approval_requested', title: `${user.name} wants to help at your sessions`, link: '/home' });
     res.status(201).json({ approval });
   });
 
@@ -136,11 +142,25 @@ export function registerSessionRoutes(app: Express, store: LocalStore) {
     const state = store.getState();
     const approval = state.volunteerApprovals.find((a) => a.id === req.params.id);
     if (!approval) return fail(res, 404, 'Approval request not found.');
-    const gate = checkApprovedOrgOwner(store, req.currentUser!, approval.orgId);
+    // Approving vouches for the person: Cedar requires the staff member to confirm they saw the photo ID.
+    const gate =
+      parsed.data.status === 'approved'
+        ? checkApprovedOrgOwner(store, req.currentUser!, approval.orgId, 'ApproveVolunteer', { idSeen: parsed.data.idSeen === true })
+        : checkApprovedOrgOwner(store, req.currentUser!, approval.orgId);
     if (!gate.ok) return fail(res, gate.status, gate.error);
+    if (parsed.data.status === 'approved') {
+      approval.idChecked = true;
+      approval.idCheckedBy = req.currentUser!.id;
+    }
     approval.status = parsed.data.status;
     approval.reviewedAt = new Date().toISOString();
     store.save();
+    notify(store, [approval.userId], {
+      kind: 'approval_reviewed',
+      title: approval.status === 'approved' ? `${gate.org.name} approved you` : `${gate.org.name} did not approve you this time`,
+      body: approval.status === 'approved' ? 'Your ID is checked. You can now book their sessions and claim pickups.' : undefined,
+      link: '/volunteer',
+    });
     res.json({ approval });
   });
 
@@ -229,6 +249,7 @@ export function registerSessionRoutes(app: Express, store: LocalStore) {
     if (hours > 0) {
       const vp = state.volunteerProfiles.find((v) => v.userId === booking.userId);
       if (vp) vp.hours = Number((vp.hours + hours).toFixed(2));
+      notify(store, [booking.userId], { kind: 'hours_confirmed', title: `${hours} hours confirmed for ${session.title}`, body: 'They count towards your certificate.', link: '/volunteer' });
     }
     store.save();
     emitRequestEvent(`booking:${booking.id}`, 'request', { status: booking.status });

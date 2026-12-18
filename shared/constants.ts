@@ -81,6 +81,8 @@ export const DEFAULT_PICKUP_TIMEOUT_MINUTES = 180;
 /** Average city speed for route time estimates when no routing service is available. */
 export const CITY_SPEED_KMH = 18;
 export const MAX_SESSION_HOURS = 12;
+/** Wrong 6-digit codes allowed per delivery before code entry locks. */
+export const MAX_CUSTODY_ATTEMPTS = 5;
 
 export const CATEGORY_LABELS: Record<AllowedCategory, string> = {
   clothes: 'Clothes',

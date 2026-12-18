@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalApp } from '../local-server/app';
 import { createMemoryStore } from '../local-server/store';
 import { listingDraftSchema } from '../shared/schemas';
+import { ALL_CHECKS, HOME_REGISTRATION, confirmEmail, uploadCertificate } from './trustHelpers';
 
 let baseUrl = '';
 let closeServer: () => Promise<void>;
@@ -113,6 +114,17 @@ describe('Phase 1 — Flow 1: Auth, Roles, Admin Approval & Hyderabad Seed', () 
     expect(orgSignup.status).toBe(201);
     const orgToken = orgSignup.body.token as string;
 
+    // Trust: nothing can be uploaded or registered until the email is confirmed.
+    const early = await apiJson('/api/organisations/certificate', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${orgToken}` },
+      body: JSON.stringify({ fileName: 'c.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQKJSVFT0YK' }),
+    });
+    expect(early.status).toBe(403);
+    expect(early.body.rule).toBe('email-not-verified');
+    await confirmEmail(baseUrl, orgToken, orgSignup.body.devVerificationCode as string);
+    const certificateKey = await uploadCertificate(baseUrl, orgToken);
+
     // Attempt to inject status: 'approved' during registration
     const createOrg = await apiJson('/api/organisations', {
       method: 'POST',
@@ -122,6 +134,8 @@ describe('Phase 1 — Flow 1: Auth, Roles, Admin Approval & Hyderabad Seed', () 
         description: 'Community home supporting 20 children with school supplies.',
         area: 'Ameerpet',
         address: 'Road 4, Ameerpet, Hyderabad 500038',
+        ...HOME_REGISTRATION,
+        certificateKey,
         adultStaffConfirmed: true,
         status: 'approved',
       }),
@@ -158,10 +172,19 @@ describe('Phase 1 — Flow 1: Auth, Roles, Admin Approval & Hyderabad Seed', () 
     });
     const adminToken = adminSwitch.body.token as string;
 
+    // Cedar: approval is refused until the admin has done all three checks.
+    const unchecked = await apiJson(`/api/admin/organisations/${orgId}/review`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ status: 'approved', certificateChecked: true, phoneChecked: true }),
+    });
+    expect(unchecked.status).toBe(403);
+    expect(unchecked.body.rule).toBe('home-checks-incomplete');
+
     const approveRes = await apiJson(`/api/admin/organisations/${orgId}/review`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ status: 'approved' }),
+      body: JSON.stringify({ status: 'approved', ...ALL_CHECKS }),
     });
     expect(approveRes.status).toBe(200);
     expect(approveRes.body.organisation.status).toBe('approved');

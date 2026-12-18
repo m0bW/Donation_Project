@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { AllowedCategory } from '../../shared/constants';
 import type { NeedItem } from '../../shared/types';
+import { useT } from '../i18n';
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ');
@@ -354,24 +355,28 @@ export function SetuBar({
   item,
   compact,
   size = 'md',
+  onDark,
 }: {
   item: Pick<NeedItem, 'quantityWanted' | 'quantityPledged' | 'quantityReceived'>;
   compact?: boolean;
   size?: 'md' | 'lg';
+  /** On an indigo band: lighter track and legend. */
+  onDark?: boolean;
 }) {
   const wanted = Math.max(1, item.quantityWanted);
   const received = Math.min(item.quantityReceived, wanted);
   const pledgedOnly = Math.min(Math.max(item.quantityPledged - item.quantityReceived, 0), wanted - received);
   const open = Math.max(wanted - received - pledgedOnly, 0);
   const filled = received + pledgedOnly;
-  const label = `${received} received, ${pledgedOnly} more pledged, ${open} still needed of ${item.quantityWanted}`;
+  const t = useT();
+  const label = `${t('bar.received', { n: received })}, ${t('bar.promised', { n: pledgedOnly })}, ${t('bar.still', { n: open, total: item.quantityWanted })}`;
 
   return (
     <div>
       <div
         role="img"
         aria-label={label}
-        className={cx('w-full overflow-hidden rounded-[3px] bg-wash-200', compact ? 'h-1.5' : size === 'lg' ? 'h-4' : 'h-2.5')}
+        className={cx('w-full overflow-hidden rounded-[3px]', onDark ? 'bg-white/15' : 'bg-wash-200', compact ? 'h-1.5' : size === 'lg' ? 'h-4' : 'h-2.5')}
       >
         <div className="animate-setu-draw flex h-full origin-left" style={{ width: `${(filled / wanted) * 100}%` }}>
           <span className="h-full bg-neem-600" style={{ width: filled ? `${(received / filled) * 100}%` : 0 }} />
@@ -379,24 +384,18 @@ export function SetuBar({
         </div>
       </div>
       {!compact && (
-        <p className="type-compact mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium text-ink-500">
+        <p className={cx('type-compact mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium', onDark ? 'text-white/80' : 'text-ink-500')}>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-[1px] bg-neem-600" aria-hidden />
-            <span>
-              <strong className="font-bold text-ink-900">{received}</strong> received
-            </span>
+            <span>{t('bar.received', { n: received })}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-[1px] bg-haldi-500" aria-hidden />
-            <span>
-              <strong className="font-bold text-ink-900">{pledgedOnly}</strong> pledged
-            </span>
+            <span>{t('bar.promised', { n: pledgedOnly })}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-[1px] bg-wash-300" aria-hidden />
-            <span>
-              <strong className="font-bold text-ink-900">{open}</strong> of {item.quantityWanted} still needed
-            </span>
+            <span className={cx('h-2 w-2 rounded-[1px]', onDark ? 'bg-white/30' : 'bg-wash-300')} aria-hidden />
+            <span>{t('bar.still', { n: open, total: item.quantityWanted })}</span>
           </span>
         </p>
       )}
@@ -405,7 +404,8 @@ export function SetuBar({
 }
 
 export function UrgencyBadge({ urgency }: { urgency: 'low' | 'medium' | 'high' }) {
-  if (urgency === 'high') return <Badge tone="manjistha">Urgent</Badge>;
-  if (urgency === 'medium') return <Badge tone="haldi">Soon</Badge>;
-  return <Badge>When possible</Badge>;
+  const t = useT();
+  if (urgency === 'high') return <Badge tone="manjistha">{t('urgency.high')}</Badge>;
+  if (urgency === 'medium') return <Badge tone="haldi">{t('urgency.medium')}</Badge>;
+  return <Badge>{t('urgency.low')}</Badge>;
 }
