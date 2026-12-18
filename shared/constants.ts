@@ -63,3 +63,30 @@ export const HYDERABAD_LOCALITIES: Record<string, { lat: number; lng: number }> 
 };
 
 export const HYDERABAD_AREA_NAMES = Object.keys(HYDERABAD_LOCALITIES);
+
+// --- Media (Flow 2) ---
+export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export type AllowedImageMimeType = (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+// --- AI (Flows 2 & 3) ---
+export const DEFAULT_BEDROCK_MODEL_ID = 'apac.amazon.nova-lite-v1:0';
+export const AI_TIMEOUT_MS = 8000;
+export const MODERATION_MIN_CONFIDENCE = 60;
+export const MAX_KIT_ITEMS = 8;
+
+export const CATEGORY_LABELS: Record<AllowedCategory, string> = {
+  clothes: 'Clothes',
+  books: 'Books',
+  toys: 'Toys',
+  stationery: 'Stationery',
+  blankets: 'Blankets',
+  utensils: 'Utensils',
+};
+
+export const CONDITION_LABELS: Record<ItemCondition, string> = {
+  new: 'New',
+  like_new: 'Like new',
+  good: 'Good',
+  fair: 'Fair',
+};

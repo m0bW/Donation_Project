@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Lock, ShieldAlert, UserPlus } from 'lucide-react';
+import { Building2, HandHeart, PackageOpen, ShieldCheck } from 'lucide-react';
 import {
   HYDERABAD_AREA_NAMES,
   SELF_ASSIGNABLE_ROLES,
@@ -9,451 +9,326 @@ import {
   type SelfAssignableRole,
   type VolunteerHelpType,
 } from '../../shared/constants';
+import { Badge, Button, CheckRow, Field, Notice, PageHeader, Panel, ToggleChip, cx, inputClass } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
-export function AuthPage() {
-  const { user, volunteerProfile, setSession, refreshMe } = useAuth();
-  const navigate = useNavigate();
+const ROLE_INFO: Record<SelfAssignableRole, { label: string; body: string; Icon: typeof PackageOpen }> = {
+  donor: { label: 'Donor', body: 'List unused items from your home.', Icon: PackageOpen },
+  volunteer: { label: 'Volunteer (18+)', body: 'Collect and deliver items, or give time.', Icon: HandHeart },
+  organisation: { label: 'Organisation staff', body: 'Post needs for a verified children’s home.', Icon: Building2 },
+};
 
+const HELP_LABEL: Record<VolunteerHelpType, string> = { delivery: 'Deliveries', time: 'Time at a home', both: 'Both' };
+
+function AccountView() {
+  const { user, volunteerProfile, refreshMe } = useAuth();
+  const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [busyRole, setBusyRole] = useState<string | null>(null);
+  if (!user) return null;
+  const isAdmin = user.roles.includes('admin');
+
+  const toggle = async (role: SelfAssignableRole) => {
+    setMessage(null);
+    const current = user.roles.filter((r): r is SelfAssignableRole => r !== 'admin');
+    const next = current.includes(role) ? current.filter((r) => r !== role) : [...current, role];
+    if (next.length === 0) {
+      setMessage({ tone: 'error', text: 'Keep at least one role turned on.' });
+      return;
+    }
+    setBusyRole(role);
+    try {
+      await api.updateRoles({ roles: next, adultConfirmed: true, volunteerHelpTypes: ['delivery'], volunteerFreeSlots: ['sat_am'] });
+      await refreshMe();
+      setMessage({ tone: 'success', text: 'Roles updated.' });
+    } catch (err) {
+      setMessage({ tone: 'error', text: err instanceof Error ? err.message : 'Could not update roles.' });
+    } finally {
+      setBusyRole(null);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={user.isDemo ? <Badge tone="haldi">Demo account</Badge> : undefined}
+        title={user.name}
+        description={`${user.email}. ${user.area}, Hyderabad.`}
+      />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
+        <Panel title="What you do on SevaSetu" description="Turn roles on or off. Admin access can't be self-assigned.">
+          {isAdmin ? (
+            <Notice tone="info" title="Admin account">Admin roles are managed by the platform team.</Notice>
+          ) : (
+            <ul className="grid gap-3 sm:grid-cols-3">
+              {SELF_ASSIGNABLE_ROLES.map((role) => {
+                const on = user.roles.includes(role);
+                const { label, body, Icon } = ROLE_INFO[role];
+                return (
+                  <li key={role}>
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      disabled={busyRole !== null}
+                      onClick={() => void toggle(role)}
+                      className={cx(
+                        'flex h-full w-full flex-col items-start gap-2 rounded-[var(--radius-card)] border-2 p-4 text-left transition-colors',
+                        on ? 'border-neel-600 bg-neel-50' : 'border-transparent bg-white hover:border-wash-300',
+                      )}
+                    >
+                      <Icon className={cx('h-6 w-6', on ? 'text-neel-700' : 'text-ink-500')} aria-hidden />
+                      <span className="type-heading text-lg">{label}</span>
+                      <span className="text-sm text-ink-500">{body}</span>
+                      <span className={cx('mt-auto text-xs font-semibold', on ? 'text-neel-700' : 'text-ink-500')}>
+                        {busyRole === role ? 'Saving…' : on ? 'On' : 'Off'}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {message && <Notice tone={message.tone} className="mt-4">{message.text}</Notice>}
+        </Panel>
+
+        <Panel tone="quiet" title="Safety">
+          <ul className="space-y-2 text-sm text-ink-700">
+            <li className="flex gap-2">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neem-600" aria-hidden />
+              You confirmed you are 18 or older.
+            </li>
+            {volunteerProfile && (
+              <li className="flex gap-2">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neem-600" aria-hidden />
+                Volunteer profile active, {volunteerProfile.hours} confirmed hours.
+              </li>
+            )}
+            <li className="flex gap-2">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neem-600" aria-hidden />
+              Your exact address is never shown publicly.
+            </li>
+          </ul>
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+export function AuthPage() {
+  const { user, setSession } = useAuth();
+  const navigate = useNavigate();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [area, setArea] = useState(HYDERABAD_AREA_NAMES[0]);
   const [addressPrivate, setAddressPrivate] = useState('');
-  const [selectedRoles, setSelectedRoles] = useState<SelfAssignableRole[]>(['donor']);
-  const [adultConfirmed, setAdultConfirmed] = useState(false);
+  const [roles, setRoles] = useState<SelfAssignableRole[]>(['donor']);
+  const [adult, setAdult] = useState(false);
   const [helpTypes, setHelpTypes] = useState<VolunteerHelpType[]>(['delivery']);
   const [freeSlots, setFreeSlots] = useState<string[]>(['sat_am']);
-  const [skillsText, setSkillsText] = useState('two_wheeler, sorting');
+  const [skills, setSkills] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const toggleRole = (role: SelfAssignableRole) => {
-    setSelectedRoles((prev) =>
-      prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role],
-    );
-  };
+  if (user) return <AccountView />;
 
-  const toggleSlot = (slot: string) => {
-    setFreeSlots((prev) => (prev.includes(slot) ? prev.filter((s) => s !== slot) : [...prev, slot]));
-  };
+  const toggleIn = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-  const handleLogin = async (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    setSuccess(null);
-    setSubmitting(true);
+    setBusy(true);
     try {
-      const res = await api.login({ email, password });
-      setSession(res.token, res.user, res.volunteerProfile, res.organisations);
-      navigate('/donor');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign-in failed');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSignup = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSuccess(null);
-    if (!adultConfirmed) {
-      setError('Please confirm that you are 18 years or older.');
-      return;
-    }
-    if (selectedRoles.length === 0) {
-      setError('Select at least one role (donor, volunteer, or organisation).');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
+      if (mode === 'login') {
+        const res = await api.login({ email, password });
+        setSession(res.token, res.user, res.volunteerProfile, res.organisations);
+        navigate('/donor');
+        return;
+      }
+      if (!adult) throw new Error('Confirm that you are 18 or older to join.');
+      if (roles.length === 0) throw new Error('Choose at least one way to take part.');
+      const isVol = roles.includes('volunteer');
       const res = await api.signup({
         email,
         password,
         name,
         area,
         addressPrivate: addressPrivate || undefined,
-        roles: selectedRoles,
+        roles,
         adultConfirmed: true,
-        volunteerHelpTypes: selectedRoles.includes('volunteer') ? helpTypes : undefined,
-        volunteerFreeSlots: selectedRoles.includes('volunteer') ? freeSlots : undefined,
-        volunteerSkills: selectedRoles.includes('volunteer')
-          ? skillsText
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : undefined,
+        volunteerHelpTypes: isVol ? helpTypes : undefined,
+        volunteerFreeSlots: isVol ? freeSlots : undefined,
+        volunteerSkills: isVol ? skills.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
       });
       setSession(res.token, res.user, res.volunteerProfile);
-      navigate(selectedRoles.includes('organisation') ? '/org' : '/donor');
+      navigate(roles.includes('organisation') ? '/org' : '/donor');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign-up failed');
+      setError(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   };
-
-  const handleRoleUpdate = async (role: SelfAssignableRole) => {
-    if (!user || user.roles.includes('admin')) return;
-    setError(null);
-    setSuccess(null);
-    const current = user.roles.filter((r): r is SelfAssignableRole => r !== 'admin');
-    const next = current.includes(role) ? current.filter((r) => r !== role) : [...current, role];
-    if (next.length === 0) {
-      setError('Keep at least one active role.');
-      return;
-    }
-    try {
-      await api.updateRoles({
-        roles: next,
-        adultConfirmed: true,
-        volunteerHelpTypes: ['delivery'],
-        volunteerFreeSlots: ['sat_am'],
-      });
-      await refreshMe();
-      setSuccess('Account roles updated.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update roles');
-    }
-  };
-
-  if (user) {
-    return (
-      <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">{user.name}</h1>
-              <p className="text-xs text-slate-500">{user.email} • {user.area}</p>
-            </div>
-            {user.isDemo && (
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                DEMO ACCOUNT
-              </span>
-            )}
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-1.5">
-            {user.roles.map((role) => (
-              <span
-                key={role}
-                className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold capitalize text-emerald-700"
-              >
-                {role}
-              </span>
-            ))}
-          </div>
-
-          {user.addressPrivate && (
-            <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-              <span className="font-semibold text-slate-800">Your Private Pickup Address: </span>
-              {user.addressPrivate}
-              <p className="mt-1 text-[11px] text-slate-500">
-                Shared only with your assigned volunteer after task acceptance.
-              </p>
-            </div>
-          )}
-        </div>
-
-        {!user.roles.includes('admin') && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-bold text-slate-900">Manage Your Roles</h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              One account can be both Donor and Volunteer. Admin roles cannot be self-assigned.
-            </p>
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {SELF_ASSIGNABLE_ROLES.map((role) => {
-                const active = user.roles.includes(role);
-                return (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => void handleRoleUpdate(role)}
-                    className={`rounded-xl border px-3 py-2 text-xs font-semibold capitalize transition ${
-                      active
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {active ? `✓ ${role}` : `+ ${role}`}
-                  </button>
-                );
-              })}
-            </div>
-            {volunteerProfile && (
-              <p className="mt-3 text-xs text-slate-600">
-                Volunteer 18+ verified • Help: {volunteerProfile.helpTypes.join(', ')} • Confirmed hours:{' '}
-                <strong>{volunteerProfile.hours}h</strong>
-              </p>
-            )}
-          </div>
-        )}
-
-        {error && (
-          <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-xs text-red-700">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-        {success && (
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{success}</span>
-          </div>
-        )}
-      </div>
-    );
-  }
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 text-xs text-emerald-900">
-        <div className="flex items-start gap-2">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-          <div>
-            <p className="font-semibold">Community Safety Rules</p>
-            <p className="mt-0.5 text-emerald-800">
-              Only unused items (clothes, books, toys, stationery, blankets, utensils). No money, cooked food, or
-              medicines. Volunteers & organisation staff must be 18+.
-            </p>
-          </div>
+    <div className="grid overflow-hidden rounded-[var(--radius-card)] bg-white lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="hidden flex-col justify-between gap-10 bg-neel-600 p-10 text-white lg:flex">
+        <div>
+          <h1 className="type-display text-[2.75rem] text-white">A bridge from your shelf to a child's hands.</h1>
+          <p className="mt-4 text-[17px] text-neel-100">
+            SevaSetu connects Hyderabad households with verified children's homes. Items and time only: never money, cooked food or
+            medicines.
+          </p>
         </div>
+        <ul className="space-y-4 text-sm">
+          {SELF_ASSIGNABLE_ROLES.map((r) => {
+            const { label, body, Icon } = ROLE_INFO[r];
+            return (
+              <li key={r} className="flex gap-3">
+                <Icon className="h-5 w-5 shrink-0 text-haldi-500" aria-hidden />
+                <span>
+                  <span className="block font-semibold">{label}</span>
+                  <span className="text-neel-100">{body}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setError(null);
-            }}
-            className={`rounded-lg py-2 text-xs font-semibold transition ${
-              mode === 'login' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('signup');
-              setError(null);
-            }}
-            className={`rounded-lg py-2 text-xs font-semibold transition ${
-              mode === 'signup' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Create Account
-          </button>
+      <div className="p-5 sm:p-8 lg:p-10">
+        <div className="mb-8 flex gap-6 border-b border-wash-300" role="tablist" aria-label="Sign in or create account">
+          {(['login', 'signup'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => {
+                setMode(m);
+                setError(null);
+              }}
+              className={cx('-mb-px border-b-[3px] pb-2.5 text-base font-semibold', mode === m ? 'border-haldi-500 text-ink-900' : 'border-transparent text-ink-500 hover:text-ink-900')}
+            >
+              {m === 'login' ? 'Sign in' : 'Create account'}
+            </button>
+          ))}
         </div>
 
-        {mode === 'login' ? (
-          <form onSubmit={handleLogin} className="space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Email</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Password</label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-            >
-              <Lock className="h-4 w-4" />
-              {submitting ? 'Signing in…' : 'Sign In'}
-            </button>
-            <p className="text-[11px] text-slate-500">
-              Tip: In local dev mode, you can also use the <strong>Local Switch</strong> bar above (demo password:{' '}
-              <code>DemoPass123!</code>).
-            </p>
-          </form>
-        ) : (
-          <form onSubmit={handleSignup} className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Kiran Kumar"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Hyderabad Locality</label>
-                <select
-                  value={area}
-                  onChange={(e) => setArea(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-                >
-                  {HYDERABAD_AREA_NAMES.map((loc) => (
-                    <option key={loc} value={loc}>
-                      {loc}
-                    </option>
+        <h2 className="type-display mb-2 text-[2rem]">{mode === 'login' ? 'Welcome back' : 'Join SevaSetu'}</h2>
+        <p className="mb-6 text-sm text-ink-500">
+          {mode === 'login' ? 'Sign in with your email and password.' : 'Everyone on SevaSetu is 18 or older.'}
+        </p>
+
+        <form onSubmit={submit} className="space-y-4">
+          {mode === 'signup' && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Full name" htmlFor="name">
+                <input id="name" required className={inputClass} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+              </Field>
+              <Field label="Locality" htmlFor="area">
+                <select id="area" className={inputClass} value={area} onChange={(e) => setArea(e.target.value)}>
+                  {HYDERABAD_AREA_NAMES.map((a) => (
+                    <option key={a}>{a}</option>
                   ))}
                 </select>
-              </div>
+              </Field>
             </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Email</label>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Email" htmlFor="email">
+              <input id="email" type="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            </Field>
+            <Field label="Password" htmlFor="password" hint={mode === 'signup' ? 'At least 8 characters.' : undefined}>
               <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="kiran@example.com"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Password (8+ chars)</label>
-              <input
+                id="password"
                 type="password"
                 required
-                minLength={8}
+                minLength={mode === 'signup' ? 8 : 1}
+                className={inputClass}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
-                Pickup Address (Private — hidden until volunteer acceptance)
-              </label>
-              <input
-                type="text"
-                value={addressPrivate}
-                onChange={(e) => setAddressPrivate(e.target.value)}
-                placeholder="Flat / Street (never shown publicly)"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <span className="mb-1.5 block text-xs font-medium text-slate-700">Roles (Admin cannot be self-assigned)</span>
-              <div className="grid grid-cols-3 gap-2">
-                {SELF_ASSIGNABLE_ROLES.map((role) => {
-                  const active = selectedRoles.includes(role);
-                  return (
-                    <button
-                      key={role}
-                      type="button"
-                      onClick={() => toggleRole(role)}
-                      className={`rounded-xl border px-2 py-2 text-xs font-semibold capitalize ${
-                        active
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
-                          : 'border-slate-200 bg-white text-slate-600'
-                      }`}
-                    >
-                      {role}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {selectedRoles.includes('volunteer') && (
-              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <p className="text-xs font-semibold text-slate-800">Volunteer Preferences (18+)</p>
-                <div className="flex flex-wrap gap-2">
-                  {VOLUNTEER_HELP_TYPES.map((ht) => (
-                    <button
-                      key={ht}
-                      type="button"
-                      onClick={() => setHelpTypes([ht])}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium capitalize ${
-                        helpTypes.includes(ht)
-                          ? 'border-emerald-600 bg-emerald-600 text-white'
-                          : 'border-slate-300 bg-white text-slate-700'
-                      }`}
-                    >
-                      {ht}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {VOLUNTEER_TIME_SLOTS.map((slot) => (
-                    <button
-                      key={slot.id}
-                      type="button"
-                      onClick={() => toggleSlot(slot.id)}
-                      className={`rounded-lg border px-2 py-1 text-[11px] ${
-                        freeSlots.includes(slot.id)
-                          ? 'border-emerald-600 bg-emerald-50 font-semibold text-emerald-800'
-                          : 'border-slate-200 bg-white text-slate-600'
-                      }`}
-                    >
-                      {slot.label}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="text"
-                  value={skillsText}
-                  onChange={(e) => setSkillsText(e.target.value)}
-                  placeholder="Skills (comma-separated, e.g. two_wheeler, teaching)"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                />
-              </div>
-            )}
-
-            <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700">
-              <input
-                type="checkbox"
-                checked={adultConfirmed}
-                onChange={(e) => setAdultConfirmed(e.target.checked)}
-                className="mt-0.5 rounded border-slate-300 text-emerald-600"
-              />
-              <span>
-                I confirm I am <strong>18 years or older</strong> (identity verified in person by partner organisations).
-              </span>
-            </label>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-            >
-              <UserPlus className="h-4 w-4" />
-              {submitting ? 'Creating account…' : 'Create Account'}
-            </button>
-          </form>
-        )}
-
-        {error && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl bg-red-50 p-3 text-xs text-red-700">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
+            </Field>
           </div>
-        )}
+
+          {mode === 'signup' && (
+            <>
+              <Field label="Pickup address (private, optional)" htmlFor="addr" hint="Only shared with the volunteer assigned to collect from you.">
+                <input id="addr" className={inputClass} value={addressPrivate} onChange={(e) => setAddressPrivate(e.target.value)} autoComplete="street-address" />
+              </Field>
+
+              <fieldset>
+                <legend className="mb-2 text-sm font-semibold text-ink-800">How will you take part?</legend>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {SELF_ASSIGNABLE_ROLES.map((r) => {
+                    const on = roles.includes(r);
+                    const { label, Icon } = ROLE_INFO[r];
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setRoles((rs) => toggleIn(rs, r))}
+                        className={cx(
+                          'flex h-11 items-center gap-2 rounded-[var(--radius-control)] border px-3 text-[15px] font-medium',
+                          on ? 'border-neel-600 bg-neel-50 text-neel-800' : 'border-wash-300 text-ink-700',
+                        )}
+                      >
+                        <Icon className="h-4 w-4" aria-hidden />
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              {roles.includes('volunteer') && (
+                <Panel tone="quiet" className="!p-4">
+                  <div className="space-y-4">
+                    <div>
+                      <p className="mb-2 text-sm font-semibold text-ink-800">I can help with</p>
+                      <div className="flex flex-wrap gap-2">
+                        {VOLUNTEER_HELP_TYPES.map((h) => (
+                          <ToggleChip key={h} active={helpTypes.includes(h)} onClick={() => setHelpTypes((hs) => toggleIn(hs, h))}>
+                            {HELP_LABEL[h]}
+                          </ToggleChip>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <p className="mb-2 text-sm font-semibold text-ink-800">I'm usually free</p>
+                      <div className="flex flex-wrap gap-2">
+                        {VOLUNTEER_TIME_SLOTS.map((s) => (
+                          <ToggleChip key={s.id} active={freeSlots.includes(s.id)} onClick={() => setFreeSlots((fs) => toggleIn(fs, s.id))}>
+                            {s.label}
+                          </ToggleChip>
+                        ))}
+                      </div>
+                    </div>
+                    <Field label="Skills (optional)" htmlFor="skills" hint="Comma separated, e.g. two-wheeler, teaching, Telugu.">
+                      <input id="skills" className={inputClass} value={skills} onChange={(e) => setSkills(e.target.value)} />
+                    </Field>
+                  </div>
+                </Panel>
+              )}
+
+              <CheckRow checked={adult} onChange={setAdult}>
+                I confirm I am 18 or older. Partner homes check ID in person; never upload ID documents here.
+              </CheckRow>
+            </>
+          )}
+
+          {error && <Notice tone="error">{error}</Notice>}
+
+          <Button type="submit" size="lg" className="w-full" loading={busy}>
+            {mode === 'login' ? 'Sign in' : 'Create account'}
+          </Button>
+          {mode === 'login' && (
+            <p className="text-center text-xs text-ink-500">Demo accounts use the password DemoPass123!, or pick a person from the demo switcher.</p>
+          )}
+        </form>
       </div>
     </div>
   );

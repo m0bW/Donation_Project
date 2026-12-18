@@ -9,11 +9,11 @@ AWS resource creation is gated behind explicit user approval and an **AWS Budget
 
 | Phase | Scope | Key Deliverables | Status |
 |---|---|---|---|
-| **Phase 0** | Docs & Planning | `ARCHITECTURE.md`, `ROADMAP.md`, `PHASE_1_IMPLEMENTATION_PLAN.md`, `README.md` | **In Progress** |
-| **Phase 1 (Flow 1)** | Auth, Roles, Org Approval, Seed Data | Vite+Tailwind mobile shell, Amplify Gen 2 Auth/Data definitions, Local Dev API Server, Admin Org Approval, Hyderabad Demo Seed (3 orgs, 6 needs, 8 listings, 4 volunteers) | Next |
-| **Phase 2 (Flow 2)** | AI Photo Listing + Moderation | Private S3 upload/local media store, Rekognition `DetectModerationLabels` gate, Bedrock Converse strict JSON extraction, Zod validation, manual fallback form | Planned |
-| **Phase 3 (Flow 3)** | AI Need Kits & Progress Bars | One-sentence kit generator via Bedrock Converse, editable NeedItems, per-item progress bar (`received`/`pledged`/`wanted`) | Planned |
-| **Phase 4 (Flow 4)** | Smart Matching | Category + Hyderabad distance filter, Bedrock top-20 ranking with 1-line reason, deterministic distance fallback | Planned |
+| **Phase 0** | Docs & Planning | `ARCHITECTURE.md`, `ROADMAP.md`, `PHASE_1_IMPLEMENTATION_PLAN.md`, `README.md` | ✅ Done |
+| **Phase 1 (Flow 1)** | Auth, Roles, Org Approval, Seed Data | Vite+Tailwind mobile shell, Amplify Gen 2 Auth/Data definitions, Local Dev API Server, Admin Org Approval, Hyderabad Demo Seed (3 orgs, 6 needs, 8 listings, 4 volunteers) | ✅ Done (local) · AWS rules hardened |
+| **Phase 2 (Flow 2)** | AI Photo Listing + Moderation | Private S3 upload/local media store, Rekognition `DetectModerationLabels` gate, Bedrock Converse strict JSON extraction, Zod validation, manual fallback form | ✅ Done (local + Lambda code, AWS not yet deployed) |
+| **Phase 3 (Flow 3)** | AI Need Kits & Progress Bars | One-sentence kit generator via Bedrock Converse, editable NeedItems, per-item progress bar (`received`/`pledged`/`wanted`) | ✅ Done (local + Lambda code, AWS not yet deployed) |
+| **Phase 4 (Flow 4)** | Smart Matching | Category + Hyderabad distance filter, Bedrock top-20 ranking with 1-line reason, deterministic distance fallback | Next |
 | **Phase 5 (Flow 5)** | Volunteer Enrolment & Atomic Claims | 18+ volunteer profile, area & free-slot matching, conditional writes for single-volunteer claim & listing reservation | Planned |
 | **Phase 6 (Flow 6)** | Chain of Custody | SHA-256 hashed pickup/delivery codes, 5-attempt limit, volunteer + self-delivery flows, status timeline, NeedItem & hours updates | Planned |
 | **Phase 7 (Flow 7)** | Real-Time Chat & Address Privacy | Participant-only chat (AppSync sub / local SSE), donor exact address hidden until volunteer acceptance, cross-user authz tests | Planned |

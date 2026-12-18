@@ -1,0 +1,132 @@
+import crypto from 'node:crypto';
+import type { Express, Response } from 'express';
+import { needKitRequestSchema } from '../../shared/ai';
+import { containsProhibitedContent, createNeedSchema, updateNeedItemSchema } from '../../shared/schemas';
+import { findGovernmentId } from '../../shared/safety';
+import type { Need, NeedItem, Organisation, User } from '../../shared/types';
+import type { AiProvider } from '../aiProvider';
+import { type AuthenticatedRequest, requireAuth } from '../auth';
+import type { LocalStore } from '../store';
+
+type OrgCheck = { ok: true; org: Organisation } | { ok: false; status: number; error: string };
+
+/** The one gate every org write goes through: caller owns the org AND it is approved. */
+export function checkApprovedOrgOwner(store: LocalStore, user: User, orgId: string): OrgCheck {
+  if (!user.roles.includes('organisation')) {
+    return { ok: false, status: 403, error: 'Only verified organisation accounts can do this.' };
+  }
+  const org = store.getState().organisations.find((o) => o.id === orgId);
+  if (!org) return { ok: false, status: 404, error: 'Organisation not found.' };
+  if (org.ownerId !== user.id) return { ok: false, status: 403, error: 'You do not own this organisation.' };
+  if (org.status !== 'approved') {
+    return {
+      ok: false,
+      status: 403,
+      error: `Organisation status is '${org.status}'. Unapproved organisations cannot post needs or requests.`,
+    };
+  }
+  return { ok: true, org };
+}
+
+function fail(res: Response, status: number, error: string) {
+  res.status(status).json({ error });
+}
+
+export function registerNeedRoutes(app: Express, store: LocalStore, ai: AiProvider) {
+  app.get('/api/needs', (req: AuthenticatedRequest, res) => {
+    const state = store.getState();
+    const user = req.currentUser;
+    const isAdmin = user?.roles.includes('admin');
+    const visibleOrgIds = new Set(
+      state.organisations
+        .filter((o) => isAdmin || o.status === 'approved' || (user && o.ownerId === user.id))
+        .map((o) => o.id),
+    );
+    const needs = state.needs.filter((n) => visibleOrgIds.has(n.orgId));
+    const needIds = new Set(needs.map((n) => n.id));
+    const needItems = state.needItems.filter((ni) => needIds.has(ni.needId));
+    res.json({ needs, needItems });
+  });
+
+  app.post('/api/needs', requireAuth, (req: AuthenticatedRequest, res) => {
+    const parsed = createNeedSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid need payload');
+
+    const gate = checkApprovedOrgOwner(store, req.currentUser!, parsed.data.orgId);
+    if (!gate.ok) return fail(res, gate.status, gate.error);
+
+    const state = store.getState();
+    const needId = `need-${crypto.randomUUID()}`;
+    const newNeed: Need = {
+      id: needId,
+      orgId: gate.org.id,
+      title: parsed.data.title,
+      urgency: parsed.data.urgency,
+      status: 'open',
+      aiAssisted: parsed.data.aiAssisted ?? false,
+      isDemo: false,
+      createdAt: new Date().toISOString(),
+    };
+    const newItems: NeedItem[] = parsed.data.items.map((item) => ({
+      id: `ni-${crypto.randomUUID()}`,
+      needId,
+      orgId: gate.org.id,
+      category: item.category,
+      title: item.title,
+      quantityWanted: item.quantityWanted,
+      quantityPledged: 0,
+      quantityReceived: 0,
+    }));
+
+    state.needs.unshift(newNeed);
+    state.needItems.push(...newItems);
+    store.save();
+    res.status(201).json({ need: newNeed, items: newItems });
+  });
+
+  // Flow 3: one sentence -> proposed NeedItem[] (never saved; the org edits then publishes via POST /api/needs).
+  app.post('/api/ai/need-kit', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const parsed = needKitRequestSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid request');
+
+    const gate = checkApprovedOrgOwner(store, req.currentUser!, parsed.data.orgId);
+    if (!gate.ok) return fail(res, gate.status, gate.error);
+
+    const banned = containsProhibitedContent(parsed.data.sentence);
+    if (banned) {
+      return fail(res, 400, `SevaSetu only handles items — not money, cooked food or medicines ("${banned}").`);
+    }
+    if (findGovernmentId(parsed.data.sentence)) {
+      return fail(res, 400, 'Remove ID numbers from the sentence.');
+    }
+
+    const result = await ai.proposeNeedKit(parsed.data.sentence);
+    if (result.ok) {
+      res.json({ ok: true, proposal: result.data, source: result.source });
+    } else {
+      res.json({ ok: false, fallback: 'manual', reason: result.reason, message: result.message, source: result.source });
+    }
+  });
+
+  // Flow 3: edit a published item (title / wanted quantity). Never below what was already received.
+  app.patch('/api/need-items/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+    const parsed = updateNeedItemSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid update');
+
+    const item = store.getState().needItems.find((ni) => ni.id === req.params.id);
+    if (!item) return fail(res, 404, 'Need item not found.');
+    const gate = checkApprovedOrgOwner(store, req.currentUser!, item.orgId);
+    if (!gate.ok) return fail(res, gate.status, gate.error);
+
+    if (parsed.data.quantityWanted !== undefined) {
+      const floor = Math.max(item.quantityReceived, item.quantityPledged);
+      if (parsed.data.quantityWanted < floor) {
+        return fail(res, 400, `Wanted cannot go below ${floor} — that many are already pledged or received.`);
+      }
+      item.quantityWanted = parsed.data.quantityWanted;
+    }
+    if (parsed.data.title !== undefined) item.title = parsed.data.title;
+    store.save();
+    res.json({ needItem: item });
+  });
+}

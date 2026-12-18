@@ -8,11 +8,15 @@
     "dev:api": "tsx watch local-server/index.ts",
     "dev:web": "vite",
     "build": "tsc -b && vite build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p amplify",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck:amplify": "tsc --noEmit -p amplify"
   },
   "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1193.0",
+    "@aws-sdk/client-rekognition": "^3.1193.0",
+    "@fontsource-variable/anek-telugu": "^5.3.1",
     "aws-amplify": "^6.13.0",
     "cors": "^2.8.5",
     "express": "^5.1.0",
@@ -25,7 +29,10 @@
   "devDependencies": {
     "@aws-amplify/backend": "^1.15.0",
     "@aws-amplify/backend-cli": "^1.6.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1193.0",
+    "@aws-sdk/client-s3": "^3.1193.0",
     "@tailwindcss/vite": "^4.1.3",
+    "@types/aws-lambda": "^8.10.165",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.1",
     "@types/node": "^22.14.0",

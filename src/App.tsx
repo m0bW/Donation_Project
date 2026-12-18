@@ -4,6 +4,8 @@ import { AuthProvider } from './lib/auth';
 import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
 import { DonorHome } from './pages/DonorHome';
+import { NeedsPage } from './pages/NeedsPage';
+import { NewListingPage } from './pages/NewListingPage';
 import { OrgDashboard } from './pages/OrgDashboard';
 import { VolunteerHome } from './pages/VolunteerHome';
 
@@ -13,8 +15,10 @@ export function App() {
       <BrowserRouter>
         <Layout>
           <Routes>
-            <Route path="/" element={<DonorHome />} />
+            <Route path="/" element={<Navigate to="/donor" replace />} />
             <Route path="/donor" element={<DonorHome />} />
+            <Route path="/donor/new" element={<NewListingPage />} />
+            <Route path="/needs" element={<NeedsPage />} />
             <Route path="/volunteer" element={<VolunteerHome />} />
             <Route path="/org" element={<OrgDashboard />} />
             <Route path="/admin" element={<AdminPage />} />

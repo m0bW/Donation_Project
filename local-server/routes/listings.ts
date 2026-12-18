@@ -1,0 +1,186 @@
+import crypto from 'node:crypto';
+import type { Express, Response } from 'express';
+import { listingDraftRequestSchema } from '../../shared/ai';
+import { createListingSchema, photoUploadSchema } from '../../shared/schemas';
+import { checkImageUpload } from '../../shared/safety';
+import type { Listing, MediaAsset, PublicListing } from '../../shared/types';
+import type { AiProvider } from '../aiProvider';
+import { type AuthenticatedRequest, hmac, requireRole, safeEqual } from '../auth';
+import type { LocalStore } from '../store';
+
+const MEDIA_URL_TTL_SECONDS = 15 * 60;
+const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+/** Local equivalent of an S3 presigned GET URL. */
+export function signMediaUrl(key: string, ttlSeconds = MEDIA_URL_TTL_SECONDS): string {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const sig = hmac(`media:${key}:${exp}`);
+  return `/api/media?key=${encodeURIComponent(key)}&exp=${exp}&sig=${sig}`;
+}
+
+function verifyMediaSignature(key: string, exp: string, sig: string): boolean {
+  const expNum = Number(exp);
+  if (!Number.isFinite(expNum) || expNum < Math.floor(Date.now() / 1000)) return false;
+  return safeEqual(sig, hmac(`media:${key}:${expNum}`));
+}
+
+/** Strip exact location unless the viewer is the donor; attach short-lived photo URLs. */
+export function presentListing(listing: Listing, viewerId?: string, isAdmin = false): PublicListing | (Listing & { photoUrls: string[] }) {
+  const photoUrls = listing.status === 'removed' && !isAdmin ? [] : listing.photoKeys.map((k) => signMediaUrl(k));
+  if (viewerId && listing.donorId === viewerId) {
+    return { ...listing, photoUrls };
+  }
+  const { addressPrivate: _addr, lat: _lat, lng: _lng, ...safe } = listing;
+  return { ...safe, photoUrls };
+}
+
+function decodeBase64(data: string): Buffer {
+  const comma = data.startsWith('data:') ? data.indexOf(',') : -1;
+  return Buffer.from(comma >= 0 ? data.slice(comma + 1) : data, 'base64');
+}
+
+function fail(res: Response, status: number, error: string, extra: Record<string, unknown> = {}) {
+  res.status(status).json({ error, ...extra });
+}
+
+export function registerListingRoutes(app: Express, store: LocalStore, ai: AiProvider) {
+  // Step 1: upload a photo -> MIME/size/magic-byte check -> moderation gate -> private store.
+  app.post('/api/listings/photo', requireRole('donor'), async (req: AuthenticatedRequest, res) => {
+    const parsed = photoUploadSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid photo upload');
+
+    const bytes = decodeBase64(parsed.data.dataBase64);
+    const check = checkImageUpload(bytes, parsed.data.mimeType);
+    if (!check.ok || !check.mimeType) return fail(res, 400, check.error ?? 'Invalid image');
+
+    let decision;
+    try {
+      decision = await ai.moderate({ bytes, mimeType: check.mimeType, fileName: parsed.data.fileName });
+    } catch {
+      // Fail closed: never store a photo we could not check.
+      return fail(res, 503, 'The photo safety check is unavailable. Try again in a minute, or list the item without a photo.');
+    }
+    if (!decision.allowed) {
+      return fail(res, 422, decision.reasons[0]?.message ?? 'This photo is not allowed.', {
+        blocked: true,
+        reasons: decision.reasons,
+      });
+    }
+
+    const user = req.currentUser!;
+    const key = `listings/${user.id}/${crypto.randomUUID()}.${EXTENSIONS[check.mimeType]}`;
+    store.putMedia(key, bytes);
+    const asset: MediaAsset = {
+      key,
+      ownerId: user.id,
+      mimeType: check.mimeType,
+      sizeBytes: bytes.length,
+      originalName: parsed.data.fileName,
+      createdAt: new Date().toISOString(),
+    };
+    store.getState().media.push(asset);
+    store.save();
+    res.status(201).json({ photoKey: key, photoUrl: signMediaUrl(key), moderation: { allowed: true, checkedBy: ai.name } });
+  });
+
+  // Step 2: AI reads the photo -> strict JSON draft, or a manual-form fallback.
+  app.post('/api/ai/listing-draft', requireRole('donor'), async (req: AuthenticatedRequest, res) => {
+    const parsed = listingDraftRequestSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid request');
+
+    const asset = store.getState().media.find((m) => m.key === parsed.data.photoKey);
+    if (!asset || asset.ownerId !== req.currentUser!.id) return fail(res, 404, 'Photo not found.');
+    const bytes = store.getMedia(asset.key);
+    if (!bytes) return fail(res, 404, 'Photo not found.');
+
+    const result = await ai.draftListing({
+      bytes,
+      mimeType: asset.mimeType,
+      fileName: asset.originalName,
+      hint: parsed.data.hint,
+    });
+    if (result.ok) {
+      res.json({ ok: true, draft: result.data, source: result.source });
+    } else {
+      res.json({ ok: false, fallback: 'manual', reason: result.reason, message: result.message, source: result.source });
+    }
+  });
+
+  // Step 3: donor reviews/edits and publishes.
+  app.post('/api/listings', requireRole('donor'), (req: AuthenticatedRequest, res) => {
+    const parsed = createListingSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid listing');
+
+    const user = req.currentUser!;
+    const state = store.getState();
+    for (const key of parsed.data.photoKeys) {
+      const asset = state.media.find((m) => m.key === key);
+      if (!asset || asset.ownerId !== user.id) return fail(res, 403, 'You can only attach photos you uploaded.');
+    }
+
+    const listing: Listing = {
+      id: `lst-${crypto.randomUUID()}`,
+      donorId: user.id,
+      photoKeys: parsed.data.photoKeys,
+      category: parsed.data.category,
+      condition: parsed.data.condition,
+      quantity: parsed.data.quantity,
+      title: parsed.data.title,
+      description: parsed.data.description,
+      area: user.area,
+      pickupSlot: parsed.data.pickupSlot,
+      addressPrivate: parsed.data.addressPrivate || user.addressPrivate,
+      lat: user.lat,
+      lng: user.lng,
+      status: 'available',
+      aiAssisted: parsed.data.aiAssisted ?? false,
+      isDemo: false,
+      createdAt: new Date().toISOString(),
+    };
+    state.listings.unshift(listing);
+    store.save();
+    res.status(201).json({ listing: presentListing(listing, user.id) });
+  });
+
+  app.get('/api/listings', (req: AuthenticatedRequest, res) => {
+    const viewerId = req.currentUser?.id;
+    const isAdmin = Boolean(req.currentUser?.roles.includes('admin'));
+    const visible = store
+      .getState()
+      .listings.filter((l) => isAdmin || (l.status !== 'removed' && (l.status !== 'draft' || l.donorId === viewerId)))
+      .map((l) => presentListing(l, viewerId, isAdmin));
+    res.json({ listings: visible });
+  });
+
+  app.get('/api/listings/mine', requireRole('donor'), (req: AuthenticatedRequest, res) => {
+    const user = req.currentUser!;
+    const mine = store
+      .getState()
+      .listings.filter((l) => l.donorId === user.id)
+      .map((l) => presentListing(l, user.id));
+    res.json({ listings: mine });
+  });
+
+  app.post('/api/admin/listings/:id/remove', requireRole('admin'), (req: AuthenticatedRequest, res) => {
+    const listing = store.getState().listings.find((l) => l.id === req.params.id);
+    if (!listing) return fail(res, 404, 'Listing not found');
+    listing.status = 'removed';
+    store.save();
+    res.json({ listing: presentListing(listing, req.currentUser?.id, true) });
+  });
+
+  // Signed, short-lived photo URLs (local stand-in for S3 presigned GETs).
+  app.get('/api/media', (req, res) => {
+    const key = String(req.query.key ?? '');
+    const exp = String(req.query.exp ?? '');
+    const sig = String(req.query.sig ?? '');
+    if (!key || !verifyMediaSignature(key, exp, sig)) return fail(res, 403, 'This photo link has expired.');
+    const asset = store.getState().media.find((m) => m.key === key);
+    const bytes = asset ? store.getMedia(key) : undefined;
+    if (!asset || !bytes) return fail(res, 404, 'Photo not found.');
+    res.setHeader('Content-Type', asset.mimeType);
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(bytes);
+  });
+}

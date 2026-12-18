@@ -48,7 +48,7 @@ describe('Phase 1 — Flow 1: Auth, Roles, Admin Approval & Hyderabad Seed', () 
       apiJson('/api/organisations', { headers: { Authorization: `Bearer ${adminToken}` } }),
       apiJson('/api/needs'),
       apiJson('/api/listings'),
-      apiJson('/api/volunteers'),
+      apiJson('/api/volunteers', { headers: { Authorization: `Bearer ${adminToken}` } }),
     ]);
 
     expect(orgsRes.body.organisations).toHaveLength(3);

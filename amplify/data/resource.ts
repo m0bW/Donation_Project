@@ -1,194 +1,300 @@
 import { type ClientSchema, a, defineData } from '@aws-amplify/backend';
+import { aiAssist } from '../functions/ai-assist/resource';
+import { secureApi } from '../functions/secure-api/resource';
 
-const schema = a.schema({
-  User: a
-    .model({
-      email: a.string().required(),
-      roles: a.string().array().required(),
-      name: a.string().required(),
-      area: a.string().required(),
-      lat: a.float(),
-      lng: a.float(),
-      adultConfirmed: a.boolean().required(),
-      isDemo: a.boolean(),
-    })
-    .authorization((allow) => [
-      allow.owner(),
-      allow.groups(['admin']),
-    ]),
+/**
+ * Authorization model
+ * - Clients get READ access only (scoped per model). Every privileged write goes
+ *   through a custom mutation backed by `secureApi` / `aiAssist`, which re-checks
+ *   the same rules as the local dev server (shared Zod schemas + role/approval gates).
+ * - Nobody can write `roles`, `Organisation.status`, `Need*` or `Listing` directly.
+ * - Exact donor location lives in `ListingPrivate` (owner + admin only).
+ */
+const schema = a
+  .schema({
+    User: a
+      .model({
+        owner: a.string(),
+        email: a.string().required(),
+        roles: a.string().array().required(),
+        name: a.string().required(),
+        area: a.string().required(),
+        lat: a.float(),
+        lng: a.float(),
+        adultConfirmed: a.boolean().required(),
+        isDemo: a.boolean(),
+      })
+      .authorization((allow) => [allow.owner().to(['read']), allow.groups(['admin'])]),
 
-  VolunteerProfile: a
-    .model({
-      userId: a.id().required(),
-      helpTypes: a.string().array().required(),
-      freeSlots: a.string().array().required(),
-      skills: a.string().array().required(),
-      hours: a.float().required(),
-      adultConfirmed18Plus: a.boolean().required(),
-      isDemo: a.boolean(),
-    })
-    .authorization((allow) => [
-      allow.owner(),
-      allow.groups(['admin', 'organisation']).to(['read']),
-    ]),
+    VolunteerProfile: a
+      .model({
+        owner: a.string(),
+        userId: a.id().required(),
+        helpTypes: a.string().array().required(),
+        freeSlots: a.string().array().required(),
+        skills: a.string().array().required(),
+        hours: a.float().required(),
+        adultConfirmed18Plus: a.boolean().required(),
+        isDemo: a.boolean(),
+      })
+      .authorization((allow) => [
+        allow.owner().to(['read']),
+        allow.groups(['admin']),
+        allow.groups(['organisation']).to(['read']),
+      ]),
 
-  Organisation: a
-    .model({
-      ownerId: a.id().required(),
-      name: a.string().required(),
-      description: a.string(),
-      area: a.string().required(),
-      address: a.string().required(),
-      lat: a.float().required(),
-      lng: a.float().required(),
-      status: a.enum(['pending', 'approved', 'rejected']),
-      adultStaffConfirmed: a.boolean().required(),
-      reviewedBy: a.string(),
-      reviewedAt: a.string(),
-      rejectionReason: a.string(),
-      isDemo: a.boolean(),
-    })
-    .authorization((allow) => [
-      allow.groups(['admin']),
-      allow.owner().to(['create', 'read']),
-      allow.authenticated().to(['read']),
-    ]),
+    Organisation: a
+      .model({
+        ownerId: a.id().required(),
+        name: a.string().required(),
+        description: a.string(),
+        area: a.string().required(),
+        address: a.string().required(),
+        lat: a.float().required(),
+        lng: a.float().required(),
+        status: a.enum(['pending', 'approved', 'rejected']),
+        adultStaffConfirmed: a.boolean().required(),
+        reviewedBy: a.string(),
+        reviewedAt: a.string(),
+        rejectionReason: a.string(),
+        isDemo: a.boolean(),
+      })
+      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read'])]),
 
-  VolunteerApproval: a
-    .model({
-      orgId: a.id().required(),
-      userId: a.id().required(),
-      status: a.enum(['pending', 'approved', 'rejected']),
-      reviewedAt: a.string(),
-    })
-    .authorization((allow) => [
-      allow.groups(['admin']),
-      allow.owner().to(['create', 'read']),
-    ]),
+    VolunteerApproval: a
+      .model({
+        owner: a.string(),
+        orgId: a.id().required(),
+        userId: a.id().required(),
+        status: a.enum(['pending', 'approved', 'rejected']),
+        reviewedAt: a.string(),
+      })
+      .authorization((allow) => [allow.groups(['admin']), allow.owner().to(['read'])]),
 
-  Need: a
-    .model({
-      orgId: a.id().required(),
-      title: a.string().required(),
-      urgency: a.enum(['low', 'medium', 'high']),
-      status: a.enum(['draft', 'open', 'fulfilled', 'closed']),
-      isDemo: a.boolean(),
-    })
-    .authorization((allow) => [
-      allow.groups(['admin']),
-      allow.authenticated().to(['read']),
-    ]),
+    Need: a
+      .model({
+        orgId: a.id().required(),
+        title: a.string().required(),
+        urgency: a.enum(['low', 'medium', 'high']),
+        status: a.enum(['draft', 'open', 'fulfilled', 'closed']),
+        aiAssisted: a.boolean(),
+        isDemo: a.boolean(),
+      })
+      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read'])]),
 
-  NeedItem: a
-    .model({
-      needId: a.id().required(),
-      orgId: a.id().required(),
-      category: a.string().required(),
-      title: a.string().required(),
-      quantityWanted: a.integer().required(),
-      quantityPledged: a.integer().required(),
-      quantityReceived: a.integer().required(),
-    })
-    .authorization((allow) => [
-      allow.groups(['admin']),
-      allow.authenticated().to(['read']),
-    ]),
+    NeedItem: a
+      .model({
+        needId: a.id().required(),
+        orgId: a.id().required(),
+        category: a.string().required(),
+        title: a.string().required(),
+        quantityWanted: a.integer().required(),
+        quantityPledged: a.integer().required(),
+        quantityReceived: a.integer().required(),
+      })
+      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read'])]),
 
-  Listing: a
-    .model({
-      donorId: a.id().required(),
-      photoKeys: a.string().array().required(),
-      category: a.string().required(),
-      condition: a.string().required(),
-      quantity: a.integer().required(),
-      title: a.string().required(),
-      description: a.string().required(),
-      area: a.string().required(),
-      pickupSlot: a.string(),
-      lat: a.float(),
-      lng: a.float(),
-      status: a.enum(['draft', 'available', 'reserved', 'donated', 'removed']),
-      isDemo: a.boolean(),
-    })
-    .authorization((allow) => [
-      allow.groups(['admin']),
-      allow.owner().to(['create', 'read', 'update', 'delete']),
-      allow.authenticated().to(['read']),
-    ]),
+    Listing: a
+      .model({
+        owner: a.string(),
+        donorId: a.id().required(),
+        photoKeys: a.string().array().required(),
+        category: a.string().required(),
+        condition: a.string().required(),
+        quantity: a.integer().required(),
+        title: a.string().required(),
+        description: a.string().required(),
+        area: a.string().required(),
+        pickupSlot: a.string(),
+        status: a.enum(['draft', 'available', 'reserved', 'donated', 'removed']),
+        aiAssisted: a.boolean(),
+        isDemo: a.boolean(),
+      })
+      .authorization((allow) => [
+        allow.groups(['admin']),
+        allow.owner().to(['read', 'delete']),
+        allow.authenticated().to(['read']),
+      ]),
 
-  Request: a
-    .model({
-      listingId: a.id().required(),
-      needItemId: a.id().required(),
-      orgId: a.id().required(),
-      donorId: a.id().required(),
-      delivery: a.enum(['donor', 'volunteer']),
-      volunteerId: a.id(),
-      status: a.enum(['pending', 'accepted', 'picked_up', 'delivered', 'cancelled']),
-      meetingPlace: a.string(),
-      meetingTime: a.string(),
-      pickupCodeHash: a.string(),
-      deliveryCodeHash: a.string(),
-      codeSalt: a.string(),
-      attempts: a.integer().required(),
-    })
-    .authorization((allow) => [
-      allow.groups(['admin']),
-    ]),
+    ListingPrivate: a
+      .model({
+        owner: a.string(),
+        listingId: a.id().required(),
+        addressPrivate: a.string(),
+        lat: a.float(),
+        lng: a.float(),
+      })
+      .authorization((allow) => [allow.owner().to(['read']), allow.groups(['admin'])]),
 
-  Session: a
-    .model({
-      orgId: a.id().required(),
-      title: a.string().required(),
-      skills: a.string().array().required(),
-      startsAt: a.string().required(),
-      hours: a.float().required(),
-      seats: a.integer().required(),
-      seatsBooked: a.integer().required(),
-    })
-    .authorization((allow) => [
-      allow.groups(['admin']),
-      allow.authenticated().to(['read']),
-    ]),
+    Request: a
+      .model({
+        listingId: a.id().required(),
+        needItemId: a.id().required(),
+        orgId: a.id().required(),
+        donorId: a.id().required(),
+        delivery: a.enum(['donor', 'volunteer']),
+        volunteerId: a.id(),
+        status: a.enum(['pending', 'accepted', 'picked_up', 'delivered', 'cancelled']),
+        meetingPlace: a.string(),
+        meetingTime: a.string(),
+        pickupCodeHash: a.string(),
+        deliveryCodeHash: a.string(),
+        codeSalt: a.string(),
+        attempts: a.integer().required(),
+      })
+      .authorization((allow) => [allow.groups(['admin'])]),
 
-  Booking: a
-    .model({
-      sessionId: a.id().required(),
-      orgId: a.id().required(),
-      userId: a.id().required(),
-      status: a.enum(['booked', 'attended', 'cancelled']),
-      hoursConfirmed: a.float().required(),
-    })
-    .authorization((allow) => [
-      allow.groups(['admin']),
-      allow.owner().to(['read']),
-    ]),
+    Session: a
+      .model({
+        orgId: a.id().required(),
+        title: a.string().required(),
+        skills: a.string().array().required(),
+        startsAt: a.string().required(),
+        hours: a.float().required(),
+        seats: a.integer().required(),
+        seatsBooked: a.integer().required(),
+      })
+      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read'])]),
 
-  Certificate: a
-    .model({
-      userId: a.id().required(),
+    Booking: a
+      .model({
+        owner: a.string(),
+        sessionId: a.id().required(),
+        orgId: a.id().required(),
+        userId: a.id().required(),
+        status: a.enum(['booked', 'attended', 'cancelled']),
+        hoursConfirmed: a.float().required(),
+      })
+      .authorization((allow) => [allow.groups(['admin']), allow.owner().to(['read'])]),
+
+    Certificate: a
+      .model({
+        owner: a.string(),
+        userId: a.id().required(),
+        volunteerName: a.string().required(),
+        hours: a.float().required(),
+        issuedAt: a.string().required(),
+      })
+      .authorization((allow) => [allow.groups(['admin']), allow.owner().to(['read'])]),
+
+    Message: a
+      .model({
+        requestId: a.id().required(),
+        senderId: a.id().required(),
+        senderRole: a.string().required(),
+        text: a.string().required(),
+        createdAt: a.string().required(),
+      })
+      .authorization((allow) => [allow.groups(['admin'])]),
+
+    CertificateVerification: a.customType({
       volunteerName: a.string().required(),
       hours: a.float().required(),
       issuedAt: a.string().required(),
-    })
-    .authorization((allow) => [
-      allow.groups(['admin']),
-      allow.publicApiKey().to(['read']),
-      allow.authenticated().to(['read']),
-    ]),
+    }),
 
-  Message: a
-    .model({
-      requestId: a.id().required(),
-      senderId: a.id().required(),
-      senderRole: a.string().required(),
-      text: a.string().required(),
-      createdAt: a.string().required(),
-    })
-    .authorization((allow) => [
-      allow.groups(['admin']),
-    ]),
-});
+    // --- Custom operations (server-side enforcement) ---------------------------------
+    assignSelfRoles: a
+      .mutation()
+      .arguments({
+        roles: a.string().array().required(),
+        adultConfirmed: a.boolean().required(),
+        name: a.string(),
+        area: a.string(),
+        volunteerHelpTypes: a.string().array(),
+        volunteerFreeSlots: a.string().array(),
+        volunteerSkills: a.string().array(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    registerOrganisation: a
+      .mutation()
+      .arguments({
+        name: a.string().required(),
+        description: a.string().required(),
+        area: a.string().required(),
+        address: a.string().required(),
+        adultStaffConfirmed: a.boolean().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    reviewOrganisation: a
+      .mutation()
+      .arguments({ orgId: a.id().required(), status: a.string().required(), rejectionReason: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('admin')])
+      .handler(a.handler.function(secureApi)),
+
+    removeListing: a
+      .mutation()
+      .arguments({ listingId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('admin')])
+      .handler(a.handler.function(secureApi)),
+
+    createNeedSecure: a
+      .mutation()
+      .arguments({
+        orgId: a.id().required(),
+        title: a.string().required(),
+        urgency: a.string().required(),
+        items: a.json().required(),
+        aiAssisted: a.boolean(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    updateNeedItemSecure: a
+      .mutation()
+      .arguments({ id: a.id().required(), title: a.string(), quantityWanted: a.integer() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    createListingSecure: a
+      .mutation()
+      .arguments({
+        photoKeys: a.string().array(),
+        category: a.string().required(),
+        condition: a.string().required(),
+        quantity: a.integer().required(),
+        title: a.string().required(),
+        description: a.string().required(),
+        pickupSlot: a.string(),
+        addressPrivate: a.string(),
+        aiAssisted: a.boolean(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    analyzeListingPhoto: a
+      .mutation()
+      .arguments({ photoKey: a.string().required(), hint: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(aiAssist)),
+
+    proposeNeedKit: a
+      .mutation()
+      .arguments({ orgId: a.id().required(), sentence: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(aiAssist)),
+
+    verifyCertificate: a
+      .query()
+      .arguments({ id: a.id().required() })
+      .returns(a.ref('CertificateVerification'))
+      .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+  })
+  .authorization((allow) => [allow.resource(secureApi), allow.resource(aiAssist).to(['query'])]);
 
 export type Schema = ClientSchema<typeof schema>;
 

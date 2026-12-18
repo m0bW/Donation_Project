@@ -4,7 +4,24 @@ import type { UserRole } from '../shared/constants';
 import type { User } from '../shared/types';
 import type { LocalStore } from './store';
 
-const SESSION_SECRET = process.env.LOCAL_SESSION_SECRET || 'sevasetu-local-dev-secret-do-not-use-in-prod';
+const DEV_FALLBACK_SECRET = 'sevasetu-local-dev-secret-do-not-use-in-prod';
+
+if (process.env.NODE_ENV === 'production' && !process.env.LOCAL_SESSION_SECRET) {
+  throw new Error('LOCAL_SESSION_SECRET must be set when NODE_ENV=production.');
+}
+
+const SESSION_SECRET = process.env.LOCAL_SESSION_SECRET || DEV_FALLBACK_SECRET;
+
+/** HMAC helper shared by session tokens and signed media URLs. */
+export function hmac(value: string): string {
+  return crypto.createHmac('sha256', SESSION_SECRET).update(value).digest('base64url');
+}
+
+export function safeEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
 
 interface TokenPayload {
   sub: string;
@@ -17,17 +34,13 @@ export function signAuthToken(userId: string, ttlSeconds = 60 * 60 * 24): string
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
-  return `${encoded}.${sig}`;
+  return `${encoded}.${hmac(encoded)}`;
 }
 
 export function verifyAuthToken(token: string): TokenPayload | null {
   const [encoded, sig] = token.split('.');
   if (!encoded || !sig) return null;
-  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
-  const sigBuf = Buffer.from(sig);
-  const expectedBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+  if (!safeEqual(sig, hmac(encoded))) {
     return null;
   }
   try {

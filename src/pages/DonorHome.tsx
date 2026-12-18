@@ -1,126 +1,202 @@
-import { useEffect, useState } from 'react';
-import { Camera, MapPin, Package } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Camera } from 'lucide-react';
 import type { Need, NeedItem, Organisation, PublicListing } from '../../shared/types';
+import { ListingCard, NeedCard } from '../components/cards';
+import { ButtonLink, EmptyState, Notice, Panel, Section, SetuBar, Spinner, TextLink, UrgencyBadge } from '../components/ui';
 import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+
+const URGENCY_ORDER = { high: 0, medium: 1, low: 2 } as const;
+
+function stillNeeded(i: NeedItem) {
+  return Math.max(i.quantityWanted - Math.max(i.quantityPledged, i.quantityReceived), 0);
+}
+
+function lowerFirst(s: string) {
+  return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+}
 
 export function DonorHome() {
+  const { user } = useAuth();
+  const isDonor = Boolean(user?.roles.includes('donor'));
   const [listings, setListings] = useState<PublicListing[]>([]);
+  const [mine, setMine] = useState<PublicListing[]>([]);
   const [needs, setNeeds] = useState<Need[]>([]);
   const [needItems, setNeedItems] = useState<NeedItem[]>([]);
   const [orgs, setOrgs] = useState<Organisation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([api.listListings(), api.listNeeds(), api.listOrganisations()])
-      .then(([lRes, nRes, oRes]) => {
-        setListings(lRes.listings);
-        setNeeds(nRes.needs);
-        setNeedItems(nRes.needItems);
-        setOrgs(oRes.organisations);
+    setLoading(true);
+    Promise.all([
+      api.listListings(),
+      api.listNeeds(),
+      api.listOrganisations(),
+      isDonor ? api.myListings() : Promise.resolve({ listings: [] as PublicListing[] }),
+    ])
+      .then(([l, n, o, m]) => {
+        setListings(l.listings);
+        setNeeds(n.needs);
+        setNeedItems(n.needItems);
+        setOrgs(o.organisations);
+        setMine(m.listings);
       })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Could not load the page.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [isDonor, user?.id]);
 
-  const orgNameById = new Map(orgs.map((o) => [o.id, o.name]));
+  const orgById = useMemo(() => new Map(orgs.map((o) => [o.id, o])), [orgs]);
+  const openNeeds = useMemo(
+    () =>
+      needs
+        .filter((n) => n.status === 'open' && orgById.get(n.orgId)?.status === 'approved')
+        .sort((a, b) => URGENCY_ORDER[a.urgency] - URGENCY_ORDER[b.urgency]),
+    [needs, orgById],
+  );
+
+  // The hero: the single most urgent item with the biggest shortfall.
+  const hero = useMemo(() => {
+    let best: { need: Need; item: NeedItem } | null = null;
+    for (const need of openNeeds) {
+      for (const item of needItems.filter((i) => i.needId === need.id)) {
+        if (stillNeeded(item) === 0) continue;
+        if (
+          !best ||
+          URGENCY_ORDER[need.urgency] < URGENCY_ORDER[best.need.urgency] ||
+          (need.urgency === best.need.urgency && stillNeeded(item) > stillNeeded(best.item))
+        ) {
+          best = { need, item };
+        }
+      }
+    }
+    return best;
+  }, [openNeeds, needItems]);
+
+  const moreNeeds = openNeeds.filter((n) => n.id !== hero?.need.id).slice(0, 4);
+  const mineIds = new Set(mine.map((l) => l.id));
+  const others = listings.filter((l) => !mineIds.has(l.id) && l.status === 'available');
+  const heroOrg = hero ? orgById.get(hero.need.orgId) : undefined;
+
+  const cta = isDonor ? (
+    <ButtonLink to="/donor/new" size="lg">
+      <Camera className="h-5 w-5" aria-hidden />
+      List an item
+    </ButtonLink>
+  ) : (
+    <ButtonLink to="/auth" size="lg">
+      {user ? 'Turn on donating' : 'Sign in to give'}
+    </ButtonLink>
+  );
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 p-4 text-white shadow-sm">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-bold">Give Unused Items in Hyderabad</h1>
-            <p className="mt-1 text-xs text-emerald-50">
-              Clothes, books, toys, stationery, blankets & utensils only. Verified orphanages & 18+ volunteers.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-2.5 py-1.5 text-[11px] font-semibold">
-            <Camera className="h-3.5 w-3.5" />
-            AI Photo Listing (Flow 2)
-          </span>
-        </div>
+    <div className="grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="min-w-0 space-y-12">
+        {/* Hero: the real, current shortfall */}
+        <section aria-labelledby="hero-title">
+          {loading ? (
+            <Spinner label="Finding what's needed most…" />
+          ) : hero && heroOrg ? (
+            <>
+              <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <UrgencyBadge urgency={hero.need.urgency} />
+                <span className="text-[15px] text-ink-500">{heroOrg.area}, Hyderabad</span>
+              </div>
+              <h1 id="hero-title" className="type-display max-w-[16ch] text-[2.5rem] sm:text-[3.5rem] lg:text-[4rem]">
+                {heroOrg.name} needs{' '}
+                <span className="text-manjistha-600">{stillNeeded(hero.item)} more</span>{' '}
+                {lowerFirst(hero.item.title)}.
+              </h1>
+              <p className="mt-4 max-w-xl text-[17px] text-ink-700">
+                Part of "{hero.need.title}". Give clothes, books, toys, stationery, blankets or utensils you no longer use.
+                Never money, cooked food or medicines.
+              </p>
+              <div className="mt-6 max-w-xl">
+                <SetuBar item={hero.item} size="lg" />
+              </div>
+              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+                {cta}
+                <TextLink to="/needs">See all {openNeeds.length} open needs</TextLink>
+              </div>
+            </>
+          ) : (
+            <>
+              <h1 id="hero-title" className="type-display text-[2.5rem] sm:text-[3.5rem]">
+                Give what you no longer use.
+              </h1>
+              <p className="mt-4 max-w-xl text-[17px] text-ink-700">Verified children's homes across Hyderabad post what they need here.</p>
+              <div className="mt-8">{cta}</div>
+            </>
+          )}
+          {error && <Notice tone="error" className="mt-6">{error}</Notice>}
+        </section>
+
+        {moreNeeds.length > 0 && (
+          <Section title="Also needed" actions={<TextLink to="/needs">All needs</TextLink>}>
+            <div className="grid gap-4 xl:grid-cols-2">
+              {moreNeeds.map((need) => (
+                <NeedCard
+                  key={need.id}
+                  need={need}
+                  items={needItems.filter((ni) => ni.needId === need.id)}
+                  orgName={orgById.get(need.orgId)?.name}
+                  orgArea={orgById.get(need.orgId)?.area}
+                />
+              ))}
+            </div>
+          </Section>
+        )}
+
+        <Section title="What neighbours are giving" description="Only the locality is shown. Exact addresses stay private.">
+          {loading ? (
+            <Spinner label="Loading items…" />
+          ) : others.length === 0 ? (
+            <EmptyState title="Nothing listed yet">Be the first to list an item.</EmptyState>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+              {others.map((l) => (
+                <ListingCard key={l.id} listing={l} />
+              ))}
+            </div>
+          )}
+        </Section>
       </div>
 
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">Available Donor Listings ({listings.length})</h2>
-          <span className="text-[11px] text-slate-500">Exact addresses hidden</span>
-        </div>
-
-        {loading ? (
-          <p className="text-xs text-slate-500">Loading Hyderabad listings…</p>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {listings.map((item) => (
-              <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-emerald-700">
-                    {item.category}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {item.isDemo && (
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                        DEMO
-                      </span>
-                    )}
-                    <span className="text-[11px] font-medium text-slate-500 capitalize">
-                      {item.condition.replace('_', ' ')} • Qty {item.quantity}
-                    </span>
-                  </div>
-                </div>
-                <h3 className="mt-2 text-sm font-semibold text-slate-900">{item.title}</h3>
-                <p className="mt-1 line-clamp-2 text-xs text-slate-600">{item.description}</p>
-                <div className="mt-2.5 flex items-center gap-1 text-[11px] text-slate-500">
-                  <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>{item.area}, Hyderabad</span>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-2.5">
-        <h2 className="text-sm font-bold text-slate-900">Verified Organisation Needs ({needs.length})</h2>
-        <div className="space-y-2.5">
-          {needs.map((need) => {
-            const items = needItems.filter((ni) => ni.needId === need.id);
-            return (
-              <div key={need.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] font-semibold text-emerald-700">
-                      {orgNameById.get(need.orgId) ?? 'Verified Organisation'}
-                    </p>
-                    <h3 className="text-sm font-semibold text-slate-900">{need.title}</h3>
-                  </div>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                      need.urgency === 'high'
-                        ? 'bg-red-100 text-red-700'
-                        : need.urgency === 'medium'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {need.urgency}
-                  </span>
-                </div>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {items.map((ni) => (
-                    <span
-                      key={ni.id}
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[11px] text-slate-700"
-                    >
-                      <Package className="h-3 w-3 text-slate-500" />
-                      {ni.title} ({ni.quantityReceived}/{ni.quantityWanted})
-                    </span>
-                  ))}
-                </div>
+      <aside className="space-y-10 lg:sticky lg:top-28 lg:self-start">
+        {isDonor && (
+          <Panel tone="quiet" title="Your listings" actions={mine.length > 0 ? <TextLink to="/donor/new">Add</TextLink> : undefined}>
+            {mine.length === 0 ? (
+              <p className="text-[15px] text-ink-500">
+                Nothing yet. One photo is enough; the app fills in the details.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {mine.slice(0, 5).map((l) => (
+                  <ListingCard key={l.id} listing={l} showStatus row />
+                ))}
               </div>
-            );
-          })}
-        </div>
-      </section>
+            )}
+          </Panel>
+        )}
+
+        <Panel tone="quiet" title="How giving works">
+          <ol className="space-y-5">
+            {[
+              ['Photograph the item', 'Only the item: no people, children or ID cards in the frame.'],
+              ['Check the details', 'The app suggests a title, category and quantity. Change anything.'],
+              ['Hand it over', 'The home collects it, or an 18+ volunteer picks it up from your area.'],
+            ].map(([title, body], i) => (
+              <li key={title} className="grid grid-cols-[2rem_1fr] gap-3">
+                <span className="type-display text-[1.75rem] leading-none text-haldi-500">{i + 1}</span>
+                <span>
+                  <span className="block font-semibold text-ink-900">{title}</span>
+                  <span className="text-[15px] text-ink-500">{body}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Panel>
+      </aside>
     </div>
   );
 }
