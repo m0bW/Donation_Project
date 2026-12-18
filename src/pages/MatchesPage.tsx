@@ -241,7 +241,7 @@ export function MatchesPage() {
             <legend className="type-compact mb-2 text-[15px] text-ink-800">Order</legend>
             <div className="flex flex-wrap gap-2">
               <ToggleChip active={aiRanking} onClick={() => setAiRanking(true)}>
-                Best fit (AI)
+                Best fit
               </ToggleChip>
               <ToggleChip active={!aiRanking} onClick={() => setAiRanking(false)}>
                 Nearest first
@@ -335,7 +335,7 @@ export function MatchesPage() {
                               onClick={() => reserve(m.listing, needResult.needItem.id)}
                               loading={reservingId === m.listing.id}
                             >
-                              Reserve for this need
+                              Reserve it
                             </Button>
                           )}
                         </li>
@@ -346,7 +346,7 @@ export function MatchesPage() {
               </>
             )
           ) : !listingResult ? (
-            <EmptyState title="No item selected">List an item first, then come back to see which homes need it.</EmptyState>
+            <EmptyState title="No item selected">Give an item first, then come back to see which homes need it.</EmptyState>
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -383,7 +383,7 @@ export function MatchesPage() {
                 </ol>
               )}
               <p className="text-sm text-ink-500">
-                The home reserves your item from their side; you'll see it under your handoffs on the{' '}
+                The home reserves your item from their side; you'll see it under your deliveries on the{' '}
                 <TextLink to="/donor">Donate</TextLink> page.
               </p>
             </>

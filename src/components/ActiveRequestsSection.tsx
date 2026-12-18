@@ -20,7 +20,7 @@ const STATUS_LABEL: Record<RequestDetailView['status'], string> = {
   cancelled: 'Cancelled',
 };
 
-export function ActiveRequestsSection({ title = 'Active handoffs' }: { title?: string }) {
+export function ActiveRequestsSection({ title = 'Your deliveries' }: { title?: string }) {
   const { user } = useAuth();
   const [requests, setRequests] = useState<RequestDetailView[]>([]);
   const [loading, setLoading] = useState(false);
@@ -46,10 +46,10 @@ export function ActiveRequestsSection({ title = 'Active handoffs' }: { title?: s
     <Panel
       tone="quiet"
       title={title}
-      description="Open a handoff to view custody codes, private pickup address (when assigned), and participant chat."
+      description="Open one to see its codes, where to go, and to chat with the others involved."
     >
       {loading ? (
-        <Spinner label="Loading handoffs…" />
+        <Spinner label="…" />
       ) : requests.length === 0 ? (
         <div className="space-y-3">
           <p className="text-[15px] text-ink-500">No handoffs yet. They appear here once a home reserves an item.</p>

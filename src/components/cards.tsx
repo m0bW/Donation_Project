@@ -1,7 +1,11 @@
+import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
+import { useT } from '../i18n';
+import { useAuth } from '../lib/auth';
+import { ReportButton } from './chrome';
 import { CATEGORY_LABELS, CONDITION_LABELS, VOLUNTEER_TIME_SLOTS, type AllowedCategory } from '../../shared/constants';
 import type { Need, NeedItem, PublicListing } from '../../shared/types';
-import { Badge, CategoryGlyph, SetuBar, UrgencyBadge, cx } from './ui';
+import { Badge, CategoryGlyph, SetuBar, UrgencyBadge, buttonClass, cx } from './ui';
 
 /** Category tiles for listings without a photo: quiet tints from the palette. */
 const CATEGORY_TILE: Record<AllowedCategory, string> = {
@@ -81,6 +85,14 @@ export function NeedCard({
   orgName?: string;
   orgArea?: string;
 }) {
+  const t = useT();
+  const { user } = useAuth();
+  // Homes don't give to themselves; everyone else (signed in or not) sees the button.
+  const canGive = !user || user.roles.includes('donor') || !user.roles.includes('organisation');
+  const giveHref = (itemId: string) => {
+    const target = `/donor/new?offer=${itemId}`;
+    return user ? target : `/auth?mode=signup&role=donor&next=${encodeURIComponent(target)}`;
+  };
   return (
     <article className="rounded-[var(--radius-card)] bg-white p-5 sm:p-6">
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -102,9 +114,17 @@ export function NeedCard({
               {item.title}
             </p>
             <SetuBar item={item} />
+            {canGive && need.status === 'open' && item.quantityWanted > Math.max(item.quantityPledged, item.quantityReceived) && (
+              <Link to={giveHref(item.id)} className={buttonClass('secondary', 'sm', 'mt-3')}>
+                {t('give.thisButton')}
+              </Link>
+            )}
           </li>
         ))}
       </ul>
+      <div className="mt-4">
+        <ReportButton targetType="need" targetId={need.id} compact />
+      </div>
     </article>
   );
 }

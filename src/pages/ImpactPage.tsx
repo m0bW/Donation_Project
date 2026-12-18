@@ -162,7 +162,7 @@ export function ImpactPage() {
             {/* Category breakdown */}
             <Section
               title="By item category"
-              description="Only the six allowed household categories. Green shows delivered items, turmeric shows pledged, and wash shows remaining shortfall."
+              description="Only the six allowed household categories. Green is delivered, yellow is promised, and the rest is still needed."
             >
               <div className="grid gap-4 md:grid-cols-2">
                 {summary.byCategory.map((cat) => {
@@ -177,7 +177,7 @@ export function ImpactPage() {
                           <h3 className="type-heading text-lg">{cat.label}</h3>
                         </div>
                         <span className="type-compact text-sm text-ink-500">
-                          {cat.availableListings} {cat.availableListings === 1 ? 'listing' : 'listings'} ready
+                          {cat.availableListings} {cat.availableListings === 1 ? 'item' : 'items'} ready
                         </span>
                       </div>
 
@@ -241,7 +241,7 @@ export function ImpactPage() {
                               <strong>{loc.openNeeds}</strong> open {loc.openNeeds === 1 ? 'need' : 'needs'}
                             </span>
                             <span>
-                              <strong>{loc.availableListings}</strong> {loc.availableListings === 1 ? 'listing' : 'listings'}
+                              <strong>{loc.availableListings}</strong> {loc.availableListings === 1 ? 'item' : 'items'}
                             </span>
                             <span>
                               <strong>{loc.volunteerHours}</strong> vol. hrs ({loc.volunteerCount})
@@ -269,7 +269,7 @@ export function ImpactPage() {
                 {totals.availableListingItems}
               </p>
               <p className="text-sm text-neel-100">
-                items across {totals.availableListings} available donor {totals.availableListings === 1 ? 'listing' : 'listings'}
+                items across {totals.availableListings} {totals.availableListings === 1 ? 'offer' : 'offers'}
               </p>
 
               <dl className="mt-5 space-y-2.5 border-t border-white/20 pt-4 text-sm">

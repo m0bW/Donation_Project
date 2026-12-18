@@ -53,7 +53,7 @@ export function RequestChat({
 
   return (
     <Panel
-      title="Participants chat"
+      title="Chat"
       description="Only the donor, assigned volunteer, and organisation staff on this request can read or write here."
       actions={
         <Badge tone={live ? 'neem' : 'neutral'}>{live ? 'Live' : 'Syncing'}</Badge>

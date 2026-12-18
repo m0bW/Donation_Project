@@ -26,7 +26,7 @@ export function PooledRouteSection() {
   const { route, start } = data;
   return (
     <Section
-      title="Your pooled run"
+      title="Your trip"
       description={`${data.requestCount} pickups in one trip: collect everything first, then drop off. About ${route.totalKm} km and ${route.estimatedMinutes} minutes${route.source === 'amazon-location' ? ' by road (Amazon Location)' : ' (estimate)'}.`}
     >
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">

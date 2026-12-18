@@ -364,7 +364,7 @@ export function SetuBar({
   const pledgedOnly = Math.min(Math.max(item.quantityPledged - item.quantityReceived, 0), wanted - received);
   const open = Math.max(wanted - received - pledgedOnly, 0);
   const filled = received + pledgedOnly;
-  const label = `${received} received, ${pledgedOnly} more pledged, ${open} still needed of ${item.quantityWanted}`;
+  const label = `${received} received, ${pledgedOnly} more promised, ${open} still needed of ${item.quantityWanted}`;
 
   return (
     <div>
@@ -389,7 +389,7 @@ export function SetuBar({
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-[1px] bg-haldi-500" aria-hidden />
             <span>
-              <strong className="font-bold text-ink-900">{pledgedOnly}</strong> pledged
+              <strong className="font-bold text-ink-900">{pledgedOnly}</strong> promised
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5">

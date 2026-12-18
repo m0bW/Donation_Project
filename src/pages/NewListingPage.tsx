@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ImagePlus, ShieldCheck } from 'lucide-react';
+import { useT } from '../i18n';
 import {
   ALLOWED_CATEGORIES,
   ALLOWED_IMAGE_MIME_TYPES,
@@ -88,6 +90,25 @@ export function NewListingPage() {
   const [form, setForm] = useState<FormState>({ ...EMPTY_FORM, addressPrivate: user?.addressPrivate ?? '' });
   const [error, setError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const t = useT();
+  // Item 2: arrived from "I can give this" on a need.
+  const [params] = useSearchParams();
+  const offerItemId = params.get('offer');
+  const [offer, setOffer] = useState<{ itemId: string; itemTitle: string; orgName: string; category: AllowedCategory } | null>(null);
+
+  useEffect(() => {
+    if (!offerItemId) return;
+    Promise.all([api.listNeeds(), api.listOrganisations()])
+      .then(([n, o]) => {
+        const item = n.needItems.find((i) => i.id === offerItemId);
+        const org = item && o.organisations.find((x) => x.id === item.orgId);
+        if (!item || !org) return;
+        setOffer({ itemId: item.id, itemTitle: item.title, orgName: org.name, category: item.category });
+        setForm((f) => ({ ...f, category: item.category }));
+        setHint((h) => h || item.title);
+      })
+      .catch(() => {});
+  }, [offerItemId]);
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
@@ -103,7 +124,7 @@ export function NewListingPage() {
   if (!user || !user.roles.includes('donor')) {
     return (
       <>
-        <PageHeader title="List an item" />
+        <PageHeader title="Give an item" />
         <Notice tone="info" title="Sign in as a donor to list items">
           Use the Account page to sign in, or turn on the donor role for your account.
         </Notice>
@@ -197,6 +218,7 @@ export function NewListingPage() {
         deliveryPreference: form.deliveryPreference,
         addressPrivate: form.addressPrivate || undefined,
         aiAssisted,
+        offerToNeedItemId: offer && form.category === offer.category ? offer.itemId : undefined,
       });
       setPhase('published');
     } catch (err) {
@@ -222,10 +244,16 @@ export function NewListingPage() {
     return (
       <div className="mx-auto max-w-xl py-6 text-center">
         <div className="ikat-band mx-auto max-w-xs rounded-[2px]" aria-hidden />
-        <h1 className="type-display mt-6 text-[2.75rem]">Listing published</h1>
+        <h1 className="type-display mt-6 text-[2.75rem]">{offer && form.category === offer.category ? 'Offer sent' : 'Listing published'}</h1>
         <p className="mt-2 text-ink-500">
-          Verified homes in Hyderabad can now see <strong className="text-ink-900">{form.title}</strong>. Your exact address stays
-          private until a volunteer is assigned.
+          {offer && form.category === offer.category ? (
+            t('give.offerSent', { org: offer.orgName })
+          ) : (
+            <>
+              Verified homes in Hyderabad can now see <strong className="text-ink-900">{form.title}</strong>. Your exact address stays private
+              until a volunteer is assigned.
+            </>
+          )}
         </p>
         <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
           <Button onClick={restart}>List another item</Button>
@@ -243,9 +271,15 @@ export function NewListingPage() {
   return (
     <>
       <PageHeader
-        title="List an item"
+        title={offer ? t('give.thisButton') : 'Give an item'}
         description="One clear photo of the item is enough. The safety check runs before anything is saved."
       />
+      {offer && (
+        <Notice tone="info" className="mb-6">
+          {t('give.offerBanner', { org: offer.orgName, item: offer.itemTitle })}
+          {form.category !== offer.category && ' (Change the category back to match, or it will be listed for any home.)'}
+        </Notice>
+      )}
       <Stepper current={stepIndex} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-8">
@@ -446,7 +480,7 @@ export function NewListingPage() {
                       Start over
                     </Button>
                     <Button type="submit" size="lg" loading={publishing}>
-                      Publish listing
+                      Put it up for homes
                     </Button>
                   </div>
                 </div>

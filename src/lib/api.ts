@@ -4,7 +4,11 @@ import type { ImpactSummary } from '../../shared/impact';
 import type { ModerationReason } from '../../shared/safety';
 import type { PlannedRoute } from '../../shared/routing';
 import type {
+  AppNotification,
   Booking,
+  HomeTask,
+  Report,
+  ReportTargetType,
   Certificate,
   CustodyCodesResponse,
   Message,
@@ -110,6 +114,54 @@ export interface ListingInput {
   deliveryPreference?: 'volunteer' | 'donor';
   addressPrivate?: string;
   aiAssisted?: boolean;
+  offerToNeedItemId?: string;
+}
+
+export interface SearchParams {
+  q?: string;
+  category?: string;
+  area?: string;
+  urgency?: string;
+}
+
+function qs(params?: SearchParams): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params ?? {})) if (v) p.set(k, v);
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
+export interface AdminUserRow {
+  id: string;
+  name: string;
+  email: string;
+  roles: string[];
+  area: string;
+  createdAt: string;
+  isDemo?: boolean;
+  suspended: boolean;
+  listings: number;
+  deliveries: number;
+  hours: number;
+  openReports: number;
+}
+
+export interface StuckHandoff {
+  id: string;
+  status: string;
+  reason: string;
+  attempts: number;
+  listingTitle: string;
+  orgName: string;
+  donorName: string;
+  volunteerName?: string;
+  updatedAt: string;
+}
+
+export interface OfferView {
+  listing: PublicListing;
+  needItem: NeedItem;
+  donorName: string;
 }
 
 /** Read a File as a data URL (base64) for the JSON upload endpoint. */
@@ -241,7 +293,52 @@ export const api = {
   resetDemoSeed: () =>
     apiRequest<{ message: string; counts: Record<string, number> }>('/api/admin/seed', { method: 'POST' }),
 
-  listNeeds: () => apiRequest<{ needs: Need[]; needItems: NeedItem[] }>('/api/needs'),
+  listNeeds: (params?: SearchParams) => apiRequest<{ needs: Need[]; needItems: NeedItem[] }>(`/api/needs${qs(params)}`),
+
+  // Item 1: what to do next
+  homeTasks: () => apiRequest<{ tasks: HomeTask[] }>('/api/home/tasks'),
+  runTaskAction: (method: 'POST' | 'PATCH', path: string, body?: unknown) =>
+    apiRequest<unknown>(path, { method, body: JSON.stringify(body ?? {}) }),
+
+  // Item 4: notifications
+  notifications: () => apiRequest<{ notifications: AppNotification[]; unreadCount: number }>('/api/notifications'),
+  markNotificationRead: (id: string) => apiRequest<unknown>(`/api/notifications/${id}/read`, { method: 'POST' }),
+  markAllNotificationsRead: () => apiRequest<unknown>('/api/notifications/read-all', { method: 'POST' }),
+
+  // Item 5: account
+  updateProfile: (payload: { name?: string; area?: string; addressPrivate?: string }) =>
+    apiRequest<{ user: User }>('/api/auth/me', { method: 'PATCH', body: JSON.stringify(payload) }),
+  changePassword: (payload: { currentPassword: string; newPassword: string }) =>
+    apiRequest<{ token: string }>('/api/auth/password', { method: 'POST', body: JSON.stringify(payload) }),
+  forgotPassword: (email: string) =>
+    apiRequest<{ message: string; devResetLink?: string }>('/api/auth/forgot', { method: 'POST', body: JSON.stringify({ email }) }),
+  resetPassword: (token: string, newPassword: string) =>
+    apiRequest<{ token: string; user: User }>('/api/auth/reset', { method: 'POST', body: JSON.stringify({ token, newPassword }) }),
+
+  // Items 2 & 3: offers and undo
+  updateListing: (id: string, payload: Partial<ListingInput>) =>
+    apiRequest<{ listing: PublicListing }>(`/api/listings/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  withdrawListing: (id: string) => apiRequest<{ listing: PublicListing }>(`/api/listings/${id}/withdraw`, { method: 'POST' }),
+  cancelRequest: (id: string, reason?: string) =>
+    apiRequest<unknown>(`/api/requests/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  releasePickup: (id: string) => apiRequest<unknown>(`/api/requests/${id}/release`, { method: 'POST' }),
+  unlockRequest: (id: string) => apiRequest<unknown>(`/api/requests/${id}/unlock`, { method: 'POST' }),
+  closeNeed: (id: string) => apiRequest<{ need: Need }>(`/api/needs/${id}/close`, { method: 'POST' }),
+  reopenNeed: (id: string) => apiRequest<{ need: Need }>(`/api/needs/${id}/reopen`, { method: 'POST' }),
+  listOffers: () => apiRequest<{ offers: OfferView[] }>('/api/offers'),
+  respondToOffer: (listingId: string, accept: boolean) =>
+    apiRequest<unknown>(`/api/offers/${listingId}/respond`, { method: 'POST', body: JSON.stringify({ accept }) }),
+
+  // Item 10: reports and admin
+  report: (targetType: ReportTargetType, targetId: string, reason: string) =>
+    apiRequest<{ message: string }>('/api/reports', { method: 'POST', body: JSON.stringify({ targetType, targetId, reason }) }),
+  adminReports: () => apiRequest<{ reports: (Report & { target: string; reporterName?: string })[] }>('/api/admin/reports'),
+  resolveReport: (id: string, action: 'remove' | 'dismiss') =>
+    apiRequest<unknown>(`/api/admin/reports/${id}/resolve`, { method: 'POST', body: JSON.stringify({ action }) }),
+  adminUsers: (q?: string) => apiRequest<{ users: AdminUserRow[] }>(`/api/admin/users${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  suspendUser: (id: string, suspended: boolean) =>
+    apiRequest<unknown>(`/api/admin/users/${id}/suspend`, { method: 'POST', body: JSON.stringify({ suspended }) }),
+  stuckHandoffs: () => apiRequest<{ handoffs: StuckHandoff[] }>('/api/admin/handoffs'),
 
   createNeed: (payload: {
     orgId: string;
@@ -251,7 +348,7 @@ export const api = {
     aiAssisted?: boolean;
   }) => apiRequest<{ need: Need; items: NeedItem[] }>('/api/needs', { method: 'POST', body: JSON.stringify(payload) }),
 
-  listListings: () => apiRequest<{ listings: PublicListing[] }>('/api/listings'),
+  listListings: (params?: SearchParams) => apiRequest<{ listings: PublicListing[] }>(`/api/listings${qs(params)}`),
 
   myListings: () => apiRequest<{ listings: PublicListing[] }>('/api/listings/mine'),
 

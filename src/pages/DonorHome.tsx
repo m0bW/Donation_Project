@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Camera } from 'lucide-react';
 import type { Need, NeedItem, Organisation, PublicListing } from '../../shared/types';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
 import { ListingCard, NeedCard } from '../components/cards';
 import { ButtonLink, EmptyState, Notice, Panel, Section, SetuBar, Spinner, TextLink, UrgencyBadge } from '../components/ui';
-import { api } from '../lib/api';
+import { api, type SearchParams } from '../lib/api';
+import { FilterBar } from '../components/FilterBar';
+import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 
 const URGENCY_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -21,6 +24,15 @@ export function DonorHome() {
   const { user } = useAuth();
   const isDonor = Boolean(user?.roles.includes('donor'));
   const [listings, setListings] = useState<PublicListing[]>([]);
+  const t = useT();
+  // Item 8: search the items neighbours are giving.
+  const [itemFilters, setItemFilters] = useState<SearchParams>({});
+  useEffect(() => {
+    api
+      .listListings(itemFilters)
+      .then((r) => setListings(r.listings))
+      .catch(() => {});
+  }, [itemFilters]);
   const [mine, setMine] = useState<PublicListing[]>([]);
   const [needs, setNeeds] = useState<Need[]>([]);
   const [needItems, setNeedItems] = useState<NeedItem[]>([]);
@@ -149,10 +161,15 @@ export function DonorHome() {
         )}
 
         <Section title="What neighbours are giving" description="Only the locality is shown. Exact addresses stay private.">
+          <div className="mb-5">
+            <FilterBar value={itemFilters} onChange={setItemFilters} placeholder="filter.searchItems" />
+          </div>
           {loading ? (
-            <Spinner label="Loading items…" />
+            <Spinner label="…" />
           ) : others.length === 0 ? (
-            <EmptyState title="Nothing listed yet">Be the first to list an item.</EmptyState>
+            <EmptyState title={Object.values(itemFilters).some(Boolean) ? t('filter.noResults') : 'Nothing listed yet'}>
+              {Object.values(itemFilters).some(Boolean) ? undefined : 'Be the first to list an item.'}
+            </EmptyState>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
               {others.map((l) => (
@@ -175,7 +192,9 @@ export function DonorHome() {
             ) : (
               <div className="space-y-2">
                 {mine.slice(0, 5).map((l) => (
-                  <ListingCard key={l.id} listing={l} showStatus row />
+                  <Link key={l.id} to={`/my-items/${l.id}`} className="block rounded-[var(--radius-card)] ring-neel-300 hover:ring-2">
+                    <ListingCard listing={l} showStatus row />
+                  </Link>
                 ))}
                 {mine.some((l) => l.status === 'available') && (
                   <TextLink to={`/matches?listing=${mine.find((l) => l.status === 'available')!.id}`} className="inline-block pt-2 text-[15px]">
