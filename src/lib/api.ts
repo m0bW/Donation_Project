@@ -6,6 +6,11 @@ import type {
   RankedListingMatch,
   RankedNeedMatch,
 } from '../../shared/matching';
+import type {
+  DeliveryFeedItem,
+  MyRequestDetail,
+  SafeRequestView,
+} from '../../shared/requests';
 
 const TOKEN_STORAGE_KEY = 'sevasetu_local_token';
 
@@ -84,6 +89,19 @@ export interface ListingMatchesResponse {
   source: MatchSource;
   fallbackReason?: string;
   matches: RankedNeedMatch[];
+}
+
+export interface DeliveryFeedResponse {
+  eligibleForDelivery: boolean;
+  volunteerArea: string;
+  freeSlots: string[];
+  items: DeliveryFeedItem[];
+}
+
+export interface ReserveListingResponse {
+  request: SafeRequestView;
+  listing: PublicListing;
+  needItem: NeedItem;
 }
 
 export const api = {
@@ -178,4 +196,43 @@ export const api = {
       `/api/matches/listing/${encodeURIComponent(listingId)}${qs ? `?${qs}` : ''}`,
     );
   },
+
+  updateVolunteerProfile: (payload: {
+    area: string;
+    helpTypes: VolunteerHelpType[];
+    freeSlots: string[];
+    skills: string[];
+    adultConfirmed18Plus: true;
+  }) =>
+    apiRequest<{ user: User; volunteerProfile: VolunteerProfile }>('/api/volunteers/me', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  reserveListing: (payload: {
+    listingId: string;
+    needItemId: string;
+    delivery: 'donor' | 'volunteer';
+    meetingPlace?: string;
+    meetingTime?: string;
+  }) =>
+    apiRequest<ReserveListingResponse>('/api/requests/reserve', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getDeliveryFeed: (opts?: { showAll?: boolean; radiusKm?: number }) => {
+    const params = new URLSearchParams();
+    if (opts?.showAll) params.set('showAll', 'true');
+    if (opts?.radiusKm !== undefined) params.set('radiusKm', String(opts.radiusKm));
+    const qs = params.toString();
+    return apiRequest<DeliveryFeedResponse>(`/api/requests/delivery-feed${qs ? `?${qs}` : ''}`);
+  },
+
+  acceptDeliveryRequest: (requestId: string) =>
+    apiRequest<MyRequestDetail>(`/api/requests/${encodeURIComponent(requestId)}/accept`, {
+      method: 'POST',
+    }),
+
+  getMyRequests: () => apiRequest<{ requests: MyRequestDetail[] }>('/api/requests/mine'),
 };

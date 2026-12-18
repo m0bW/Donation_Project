@@ -144,3 +144,21 @@ export const listingDraftSchema = z.object({
       message: 'Listings cannot include money, cooked food, or medicines.',
     }),
 });
+
+export const volunteerProfileSchema = z.object({
+  area: areaSchema,
+  helpTypes: z.array(z.enum(VOLUNTEER_HELP_TYPES)).min(1, 'Select at least one volunteer help type.'),
+  freeSlots: z.array(z.string().trim().min(1)).min(1, 'Select at least one free time slot.'),
+  skills: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+  adultConfirmed18Plus: z.literal(true, {
+    errorMap: () => ({ message: 'Volunteers must confirm they are 18 years or older.' }),
+  }),
+});
+
+export const reserveListingSchema = z.object({
+  listingId: z.string().min(1, 'Listing ID is required.'),
+  needItemId: z.string().min(1, 'Need item ID is required.'),
+  delivery: z.enum(['donor', 'volunteer']),
+  meetingPlace: z.string().trim().max(160).optional(),
+  meetingTime: z.string().trim().max(80).optional(),
+});

@@ -3,10 +3,12 @@ import {
   AlertCircle,
   ArrowRightLeft,
   Building2,
+  CheckCircle2,
   Compass,
   MapPin,
   PackageCheck,
   Sparkles,
+  Truck,
 } from 'lucide-react';
 import type { Need, NeedItem, Organisation, PublicListing } from '../../shared/types';
 import {
@@ -14,13 +16,18 @@ import {
   type ListingMatchesResponse,
   type NeedItemMatchesResponse,
 } from '../lib/api';
+import { useAuth } from '../lib/auth';
 
 const RADIUS_OPTIONS = [5, 10, 15, 25, 50] as const;
 
 export function MatchesPage() {
+  const { user, organisations } = useAuth();
   const [direction, setDirection] = useState<'need-to-listings' | 'listing-to-needs'>('need-to-listings');
   const [radiusKm, setRadiusKm] = useState<number>(15);
   const [useFallbackOnly, setUseFallbackOnly] = useState(false);
+  const [deliveryMode, setDeliveryMode] = useState<'volunteer' | 'donor'>('volunteer');
+  const [reservingId, setReservingId] = useState<string | null>(null);
+  const [reserveSuccess, setReserveSuccess] = useState<string | null>(null);
 
   const [needs, setNeeds] = useState<Need[]>([]);
   const [needItems, setNeedItems] = useState<NeedItem[]>([]);
@@ -73,6 +80,34 @@ export function MatchesPage() {
 
   const orgById = useMemo(() => new Map(orgs.map((o) => [o.id, o])), [orgs]);
   const needById = useMemo(() => new Map(needs.map((n) => [n.id, n])), [needs]);
+  const ownedApprovedOrgIds = useMemo(
+    () => new Set(organisations.filter((o) => o.status === 'approved').map((o) => o.id)),
+    [organisations],
+  );
+
+  const handleReserve = async (listingId: string, needItemId: string) => {
+    setReservingId(listingId);
+    setReserveSuccess(null);
+    setError(null);
+    try {
+      const res = await api.reserveListing({
+        listingId,
+        needItemId,
+        delivery: deliveryMode,
+      });
+      setListings((prev) => prev.filter((l) => l.id !== listingId));
+      setReserveSuccess(
+        deliveryMode === 'volunteer'
+          ? `Reserved "${res.listing.title}"! Request is now in the 18+ Volunteer Delivery Feed.`
+          : `Reserved "${res.listing.title}" for donor self-delivery.`,
+      );
+      await runMatch();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not reserve listing');
+    } finally {
+      setReservingId(null);
+    }
+  };
 
   const runMatch = useCallback(async () => {
     if (loadingBase) return;
@@ -247,6 +282,13 @@ export function MatchesPage() {
         </div>
       )}
 
+      {reserveSuccess && (
+        <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{reserveSuccess}</span>
+        </div>
+      )}
+
       {activeResult && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] text-slate-600">
           <div className="flex items-center gap-1.5">
@@ -309,6 +351,31 @@ export function MatchesPage() {
                   <span className="font-semibold">Why matched: </span>
                   {m.reason}
                 </div>
+
+                {user?.roles.includes('organisation') && ownedApprovedOrgIds.has(needMatches.organisation.id) && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-600">
+                      <Truck className="h-3.5 w-3.5 text-emerald-600" />
+                      <select
+                        aria-label="Delivery mode"
+                        value={deliveryMode}
+                        onChange={(e) => setDeliveryMode(e.target.value as 'volunteer' | 'donor')}
+                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                      >
+                        <option value="volunteer">Volunteer pickup</option>
+                        <option value="donor">Donor self-delivery</option>
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={reservingId === m.listing.id}
+                      onClick={() => void handleReserve(m.listing.id, needMatches.needItem.id)}
+                      className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {reservingId === m.listing.id ? 'Reserving…' : 'Reserve for Need'}
+                    </button>
+                  </div>
+                )}
               </article>
             ))}
           </div>
