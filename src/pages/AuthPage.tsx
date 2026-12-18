@@ -307,12 +307,12 @@ export function AuthPage() {
               }}
               className={cx('-mb-px border-b-[3px] pb-2.5 text-base font-semibold', mode === m ? 'border-haldi-500 text-ink-900' : 'border-transparent text-ink-500 hover:text-ink-900')}
             >
-              {m === 'login' ? 'Sign in' : 'Create account'}
+              {m === 'login' ? t('auth.signInTab') : t('auth.createTab')}
             </button>
           ))}
         </div>
 
-        <h2 className="type-display mb-2 text-[2rem]">{mode === 'login' ? 'Welcome back' : 'Join SevaSetu'}</h2>
+        <h2 className="type-display mb-2 text-[2rem]">{mode === 'login' ? t('auth.welcome') : t('auth.join')}</h2>
         <p className="mb-6 text-sm text-ink-500">
           {mode === 'login' ? 'Sign in with your email and password.' : 'Everyone on SevaSetu is 18 or older.'}
         </p>
@@ -333,10 +333,10 @@ export function AuthPage() {
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Email" htmlFor="email">
+            <Field label={t('auth.email')} htmlFor="email">
               <input id="email" type="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
             </Field>
-            <Field label="Password" htmlFor="password" hint={mode === 'signup' ? 'At least 8 characters.' : undefined}>
+            <Field label={t('auth.password')} htmlFor="password" hint={mode === 'signup' ? 'At least 8 characters.' : undefined}>
               <input
                 id="password"
                 type="password"
@@ -420,7 +420,7 @@ export function AuthPage() {
           {error && <Notice tone="error">{error}</Notice>}
 
           <Button type="submit" size="lg" className="w-full" loading={busy}>
-            {mode === 'login' ? 'Sign in' : 'Create account'}
+            {mode === 'login' ? t('auth.signInTab') : t('auth.createTab')}
           </Button>
           {mode === 'login' && (
             <>

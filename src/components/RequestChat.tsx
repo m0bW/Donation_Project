@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Send } from 'lucide-react';
 import type { Message, RequestParticipantRole } from '../../shared/types';
+import { useT } from '../i18n';
 import { Badge, Button, Notice, Panel, cx, inputClass } from './ui';
 
 function formatClock(iso: string) {
@@ -26,6 +27,7 @@ export function RequestChat({
   disabled?: boolean;
   onSend: (text: string) => Promise<void>;
 }) {
+  const t = useT();
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +55,7 @@ export function RequestChat({
 
   return (
     <Panel
-      title="Chat"
+      title={t('del.chat')}
       description="Only the donor, assigned volunteer, and organisation staff on this request can read or write here."
       actions={
         <Badge tone={live ? 'neem' : 'neutral'}>{live ? 'Live' : 'Syncing'}</Badge>
@@ -62,7 +64,7 @@ export function RequestChat({
       <div className="mb-4 max-h-80 space-y-2.5 overflow-y-auto pr-1" aria-live="polite">
         {messages.length === 0 ? (
           <p className="rounded-[var(--radius-control)] bg-wash-50 p-4 text-sm text-ink-500">
-            No messages yet. Coordinate pickup time or handoff details here. Never share government ID numbers.
+            No messages yet. Agree on a pickup time or anything else here. Never share government ID numbers.
           </p>
         ) : (
           messages.map((m) => {

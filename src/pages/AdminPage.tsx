@@ -141,7 +141,7 @@ export function AdminPage() {
       {message && <Notice tone={message.tone} className="mb-6">{message.text}</Notice>}
 
       {/* Item 10: one tab per job */}
-      <div role="tablist" aria-label="Admin sections" className="-mx-4 mb-6 flex gap-5 overflow-x-auto border-b border-wash-300 px-4 sm:mx-0 sm:px-0">
+      <div role="tablist" aria-label="Admin sections" className="-mx-4 mb-6 flex gap-5 overflow-x-auto overflow-y-hidden border-b border-wash-300 px-4 pt-1 sm:mx-0 sm:px-0">
         {TABS.map(([id, label]) => (
           <button
             key={id}

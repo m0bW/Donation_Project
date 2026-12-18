@@ -28,6 +28,7 @@ import {
   inputClass,
 } from '../components/ui';
 import { api, type OfferView } from '../lib/api';
+import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 
 type Urgency = 'low' | 'medium' | 'high';
@@ -127,6 +128,7 @@ function RegisterOrganisation({ onDone }: { onDone: () => Promise<void> }) {
 }
 
 function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () => Promise<void> }) {
+  const t = useT();
   const approved = org.status === 'approved';
   const [sentence, setSentence] = useState('');
   const [rows, setRows] = useState<KitRow[] | null>(null);
@@ -199,7 +201,7 @@ function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () =
 
   return (
     <Panel
-      title="Post a need"
+      title={t('org.postNeed')}
       description="Describe it in one sentence. The app proposes items from the six allowed categories."
     >
       {!approved && (
@@ -408,6 +410,7 @@ function EditableItem({ item, canEdit, onSaved }: { item: NeedItem; canEdit: boo
 }
 
 export function OrgDashboard() {
+  const t = useT();
   const { user, organisations, refreshMe } = useAuth();
   const [needs, setNeeds] = useState<Need[]>([]);
   const [items, setItems] = useState<NeedItem[]>([]);
@@ -462,7 +465,7 @@ export function OrgDashboard() {
           <KitBuilder org={org} onPublished={load} />
         </div>
 
-        <Panel title="Your needs" description={myNeeds.length ? `${myNeeds.length} posted` : undefined}>
+        <Panel title={t('org.yourNeeds')} description={myNeeds.length ? `${myNeeds.length} posted` : undefined}>
           {myNeeds.length === 0 ? (
             <EmptyState title="No needs posted yet">
               {org.status === 'approved' ? 'Describe your first need on the left.' : 'You can post once an admin approves you.'}
@@ -534,6 +537,7 @@ export function OrgDashboard() {
 
 /** Item 2: items donors offered with "I can give this", waiting for this home to accept. */
 function OffersPanel({ onChanged }: { onChanged: () => Promise<void> }) {
+  const t = useT();
   const [offers, setOffers] = useState<OfferView[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -561,7 +565,7 @@ function OffersPanel({ onChanged }: { onChanged: () => Promise<void> }) {
   };
 
   return (
-    <Panel title="Offers for your needs" description="Donors chose your home for these items.">
+    <Panel title={t('org.offers')} description="Donors chose your home for these items.">
       {error && <Notice tone="error" className="mb-3">{error}</Notice>}
       <ul className="space-y-3">
         {offers.map((o) => (

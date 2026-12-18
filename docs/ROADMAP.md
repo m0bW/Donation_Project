@@ -80,6 +80,16 @@ AWS resource creation is gated behind explicit user approval and an **AWS Budget
 - **Pickup Timeout Reassignment:** EventBridge Scheduler (`CreateScheduleCommand` `at(...)`) fires if pickup is not confirmed within deadline, resetting `Request.status` to `pending`, clearing `volunteerId`, and notifying participants.
 - **PDF Certificate + QR Verification:** Downloadable PDF certificate with QR code pointing to `/verify/:certificateId` (public page rendering **only** volunteer name, hours, and issued date).
 
+### Phase 9b — Usability (done)
+Added after a review found the app hard for first-time users:
+- **Home screen** (`/home`) with a per-role "what to do next" list and one-tap actions; navigation shows only the sections for your roles.
+- **In-app notifications** (bell) for every hand-off step, approvals, offers and chat. Email via SES is planned for AWS.
+- **"I can give this"** on each need: the donor offers an item to one home, which accepts or declines.
+- **Undo actions:** edit or withdraw an item, cancel a delivery, hand a pickup back, reset a locked code, close or reopen a need.
+- **Account basics:** edit profile, change password, forgot password.
+- **Search and filters** on items and needs; **Telugu and Hindi** interface; **first-visit guide**; plain-language wording.
+- **Admin tools:** user list with suspend, reports queue, stuck deliveries.
+
 ### Phase 10 — STRETCH & AWS Deployment
 - **Voice Need Posting:** Record audio → private S3 → Amazon Transcribe (`te-IN`, `hi-IN`, `en-IN`) → Bedrock Converse extracts `NeedItem` proposals.
 - **Urgent-Need Email Alerts:** Amazon SES notifies matching nearby volunteers when a `high`-urgency need is published.

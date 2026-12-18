@@ -1,18 +1,19 @@
 import crypto from 'node:crypto';
 import type { Express, Response } from 'express';
 import { createReportSchema, resolveReportSchema, suspendUserSchema } from '../../shared/schemas';
-import { MAX_CUSTODY_ATTEMPTS } from '../../shared/server/custody';
 import type { Report } from '../../shared/types';
 import { type AuthenticatedRequest, requireAuth, requireRole } from '../auth';
 import { notify } from '../notifications';
 import type { DatabaseState, LocalStore } from '../store';
 import { cancelRequestRecord } from './manage';
+import { stuckReason } from '../../shared/homeTasks';
+
+export { stuckReason };
 
 function fail(res: Response, status: number, error: string) {
   res.status(status).json({ error });
 }
 
-const DAY = 86_400_000;
 
 function targetExists(state: DatabaseState, type: Report['targetType'], id: string): boolean {
   switch (type) {
@@ -44,16 +45,6 @@ function describeTarget(state: DatabaseState, r: Report): string {
   }
 }
 
-/** Why a handoff needs an admin's eye, or null when it is fine. */
-export function stuckReason(r: DatabaseState['requests'][number], now = Date.now()): string | null {
-  if (r.status === 'delivered' || r.status === 'cancelled') return null;
-  if (r.attempts >= MAX_CUSTODY_ATTEMPTS) return 'Locked after 5 wrong codes';
-  const since = new Date(r.timeline.at(-1)?.at ?? r.createdAt).getTime();
-  if (r.status === 'picked_up' && now - since > 2 * DAY) return 'Collected more than 2 days ago, not delivered';
-  if (r.status === 'pending' && now - since > 7 * DAY) return 'Waiting more than a week';
-  if (r.status === 'accepted' && r.pickupDeadline && new Date(r.pickupDeadline).getTime() < now) return 'Pickup deadline passed';
-  return null;
-}
 
 /** Item 10: reports from users, the people list with suspension, and handoffs that are stuck. */
 export function registerAdminRoutes(app: Express, store: LocalStore) {

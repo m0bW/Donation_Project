@@ -3,7 +3,7 @@ import { MapPin } from 'lucide-react';
 import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 import { ReportButton } from './chrome';
-import { CATEGORY_LABELS, CONDITION_LABELS, VOLUNTEER_TIME_SLOTS, type AllowedCategory } from '../../shared/constants';
+import { CONDITION_LABELS, VOLUNTEER_TIME_SLOTS, type AllowedCategory } from '../../shared/constants';
 import type { Need, NeedItem, PublicListing } from '../../shared/types';
 import { Badge, CategoryGlyph, SetuBar, UrgencyBadge, buttonClass, cx } from './ui';
 
@@ -30,6 +30,7 @@ const STATUS: Record<PublicListing['status'], { tone: 'neem' | 'haldi' | 'neel' 
 };
 
 export function ListingCard({ listing, showStatus, row }: { listing: PublicListing; showStatus?: boolean; row?: boolean }) {
+  const t = useT();
   const photo = listing.photoUrls?.[0];
   return (
     <article
@@ -53,7 +54,7 @@ export function ListingCard({ listing, showStatus, row }: { listing: PublicListi
       </div>
       <div className={cx('flex min-w-0 flex-1 flex-col', row ? 'gap-1' : 'gap-2 p-4 sm:p-5')}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="type-compact text-[13px] text-ink-500">{CATEGORY_LABELS[listing.category]}</span>
+          <span className="type-compact text-[13px] text-ink-500">{t(`cat.${listing.category}`)}</span>
           {showStatus && <Badge tone={STATUS[listing.status].tone}>{STATUS[listing.status].label}</Badge>}
           {listing.aiAssisted && <Badge tone="haldi">AI drafted</Badge>}
         </div>

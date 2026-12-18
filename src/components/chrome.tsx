@@ -138,6 +138,7 @@ export function LanguagePicker({ onDark = true }: { onDark?: boolean }) {
       <Languages className="h-4 w-4 shrink-0" aria-hidden />
       <span className="sr-only">{t('nav.language')}</span>
       <select
+        aria-label={t('nav.language')}
         value={lang}
         onChange={(e) => setLang(e.target.value as typeof lang)}
         className={cx(

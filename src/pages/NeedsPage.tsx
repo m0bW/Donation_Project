@@ -64,16 +64,15 @@ export function NeedsPage() {
   return (
     <>
       <PageHeader
-        title="What homes need"
-        description="Verified children's homes in Hyderabad. The bar under each item shows what has arrived, what neighbours have promised, and what is still missing."
+        title={t('needs.title')}
+        description={t('needs.body')}
       />
 
       <div className="mb-6 space-y-3">
         <FilterBar value={filters} onChange={setFilters} placeholder="filter.searchNeeds" withUrgency />
         {!loading && (
           <p className="text-sm text-ink-500">
-            <strong className="text-ink-900">{visible.length}</strong> open needs, <strong className="text-ink-900">{totals.received}</strong> of{' '}
-            {totals.wanted} items received
+            {t('needs.summary', { needs: visible.length, received: totals.received, wanted: totals.wanted })}
           </p>
         )}
       </div>

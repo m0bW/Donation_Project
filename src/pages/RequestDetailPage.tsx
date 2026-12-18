@@ -7,6 +7,7 @@ import { RequestChat } from '../components/RequestChat';
 import { Badge, Button, EmptyState, Notice, PageHeader, Panel, SetuBar, Spinner, inputClass } from '../components/ui';
 import { ReportButton } from '../components/chrome';
 import { api } from '../lib/api';
+import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 import { slotLabel } from '../components/cards';
 
@@ -22,6 +23,7 @@ const STATUS_BADGE: Record<RequestDetailView['status'], { label: string; tone: '
 };
 
 export function RequestDetailPage() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const { user, refreshMe } = useAuth();
   const [request, setRequest] = useState<RequestDetailView | null>(null);
@@ -174,7 +176,7 @@ export function RequestDetailPage() {
         <div className="space-y-6">
           {/* Conditional Address Privacy Panel */}
           <Panel
-            title="Where to go"
+            title={t('del.where')}
             description={
               request.delivery === 'volunteer'
                 ? "The donor's exact address is shown only to the volunteer collecting it, until it is picked up."
@@ -254,6 +256,7 @@ export function RequestDetailPage() {
 
 /** Item 3: the way out of every state that isn't finished yet. */
 function ChangePlans({ request, isAdmin, onChanged }: { request: RequestDetailView; isAdmin: boolean; onChanged: () => Promise<void> | void }) {
+  const t = useT();
   const [reason, setReason] = useState('');
   const [confirm, setConfirm] = useState<'cancel' | 'release' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -288,7 +291,7 @@ function ChangePlans({ request, isAdmin, onChanged }: { request: RequestDetailVi
   }
 
   return (
-    <Panel tone="quiet" title="Change of plans">
+    <Panel tone="quiet" title={t('del.changePlans')}>
       <div className="space-y-4">
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
         {canUnlock && (

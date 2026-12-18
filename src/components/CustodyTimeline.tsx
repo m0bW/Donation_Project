@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Check, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import type { CustodyCodesResponse, RequestDetailView } from '../../shared/types';
+import { useT } from '../i18n';
 import { Badge, Button, Field, Notice, Panel, cx, inputClass } from './ui';
 
 function formatTime(iso: string) {
@@ -27,6 +28,7 @@ export function CustodyTimeline({
   onVerifyPickup: (code: string) => Promise<void>;
   onVerifyDelivery: (code: string) => Promise<void>;
 }) {
+  const t = useT();
   const [codeInput, setCodeInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -207,7 +209,7 @@ export function CustodyTimeline({
       )}
 
       {/* Custody Timeline */}
-      <Panel title="Delivery steps" description="Each step is confirmed with a code and recorded.">
+      <Panel title={t('del.steps')} description="Each step is confirmed with a code and recorded.">
         <ol className="space-y-4">
           {steps.map((step, idx) => {
             const event = request.timeline.find((t) => t.status === step.id);
