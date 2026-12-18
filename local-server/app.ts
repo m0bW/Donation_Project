@@ -21,7 +21,9 @@ import {
 } from './auth';
 import { registerChatRoutes } from './routes/chat';
 import { notify, registerNotificationRoutes } from './notifications';
-import { registerAccountRoutes } from './routes/account';
+import { issueEmailCode, registerAccountRoutes } from './routes/account';
+import { signMediaUrl } from './routes/listings';
+import { authorize, trustSummary } from '../shared/server/policy';
 import { registerManageRoutes } from './routes/manage';
 import { registerAdminRoutes } from './routes/admin';
 import { registerHomeRoutes } from './routes/home';
@@ -43,8 +45,12 @@ export interface LocalAppOptions extends MatchingOptions, RequestRouteOptions, P
 
 export function createLocalApp(store: LocalStore, options: LocalAppOptions = {}) {
   const app = express();
+  // Off in production unless SEVASETU_DEMO_MODE=true: a hosted demo with sample data only, where judges
+  // switch between personas and email codes show on screen (there is no email sender yet).
   const enableDemoSwitch =
-    options.enableDemoSwitch ?? (process.env.VITE_RUNTIME_MODE !== 'aws' && process.env.NODE_ENV !== 'production');
+    options.enableDemoSwitch ??
+    (process.env.SEVASETU_DEMO_MODE === 'true' ||
+      (process.env.VITE_RUNTIME_MODE !== 'aws' && process.env.NODE_ENV !== 'production'));
   const ai = options.ai ?? createSimulatorProvider();
 
   const smallJson = express.json({ limit: '1mb' });
@@ -113,11 +119,14 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
     }
 
     store.save();
+    const code = issueEmailCode(store, newUser);
     const token = signAuthToken(userId);
     res.status(201).json({
       token,
       user: sanitizeUser(newUser, true),
       volunteerProfile,
+      // Local demo only: there is no email server, so show the code. Never sent in production mode.
+      ...(enableDemoSwitch ? { devVerificationCode: code } : {}),
     });
   });
 
@@ -207,6 +216,7 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
       user: sanitizeUser(user, true),
       volunteerProfile,
       organisations: myOrganisations,
+      trust: trustSummary(state, user),
     });
   });
 
@@ -267,9 +277,18 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
     const state = store.getState();
     const user = req.currentUser;
     const isAdmin = user?.roles.includes('admin');
-    const visible = state.organisations.filter(
-      (org) => isAdmin || org.status === 'approved' || (user && org.ownerId === user.id),
-    );
+    const visible = state.organisations
+      .filter((org) => isAdmin || org.status === 'approved' || (user && org.ownerId === user.id))
+      .map((org) => {
+        if (isAdmin) return { ...org, certificateUrl: org.certificateKey ? signMediaUrl(org.certificateKey) : undefined };
+        if (user && org.ownerId === user.id) return org;
+        // Public view: what was verified, never the phone number, the certificate or who checked it.
+        const { contactPhone: _p, certificateKey: _c, verification, ...rest } = org;
+        return {
+          ...rest,
+          verification: verification ? { ...verification, checkedBy: '', note: undefined } : undefined,
+        };
+      });
     res.json({ organisations: visible });
   });
 
@@ -283,6 +302,16 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
     const user = req.currentUser!;
     if (!user.roles.includes('organisation')) {
       res.status(403).json({ error: 'Only accounts with the organisation role can register an organisation.' });
+      return;
+    }
+    const allowed = authorize(store.getState(), user, 'RegisterHome');
+    if (!allowed.allowed) {
+      res.status(403).json({ error: allowed.message, rule: allowed.rule });
+      return;
+    }
+    const certificate = store.getState().media.find((m) => m.key === parsed.data.certificateKey && m.ownerId === user.id);
+    if (!certificate) {
+      res.status(400).json({ error: 'Upload a photo or PDF of your registration certificate.' });
       return;
     }
 
@@ -305,6 +334,11 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
       address: data.address,
       lat: coords.lat,
       lng: coords.lng,
+      registrationType: data.registrationType,
+      registrationNumber: data.registrationNumber,
+      darpanId: data.darpanId,
+      contactPhone: data.contactPhone,
+      certificateKey: data.certificateKey,
       // Always force pending regardless of any client-supplied status
       status: 'pending',
       adultStaffConfirmed: true,
@@ -313,6 +347,13 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
     };
 
     store.getState().organisations.push(newOrg);
+    const admins = store.getState().users.filter((u) => u.roles.includes('admin')).map((u) => u.id);
+    notify(store, admins, {
+      kind: 'org_submitted',
+      title: `${newOrg.name} asked to join`,
+      body: `${newOrg.area}. Check the details and approve or reject.`,
+      link: '/admin',
+    });
     store.save();
     res.status(201).json({ organisation: newOrg });
   });
@@ -331,6 +372,20 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
       return;
     }
 
+    const checks = {
+      certificateChecked: parsed.data.certificateChecked ?? false,
+      registrationChecked: parsed.data.registrationChecked ?? false,
+      phoneChecked: parsed.data.phoneChecked ?? false,
+    };
+    if (parsed.data.status === 'approved') {
+      // Cedar: approval needs all three checks, and nobody approves their own home.
+      const allowed = authorize(state, req.currentUser!, 'ApproveOrganisation', { org, context: checks });
+      if (!allowed.allowed) {
+        res.status(403).json({ error: allowed.message, rule: allowed.rule });
+        return;
+      }
+      org.verification = { ...checks, note: parsed.data.note, checkedBy: req.currentUser!.id, checkedAt: new Date().toISOString() };
+    }
     org.status = parsed.data.status;
     org.reviewedBy = req.currentUser!.id;
     org.reviewedAt = new Date().toISOString();

@@ -3,10 +3,10 @@ import { Building2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import {
   ALLOWED_CATEGORIES,
   CATEGORY_LABELS,
-  HYDERABAD_AREA_NAMES,
   MAX_KIT_ITEMS,
   type AllowedCategory,
 } from '../../shared/constants';
+import { Navigate } from 'react-router-dom';
 import { createNeedSchema } from '../../shared/schemas';
 import type { Need, NeedItem, Organisation } from '../../shared/types';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
@@ -14,9 +14,8 @@ import { OrgSessionsSection, VolunteerRequestsPanel } from '../components/OrgPha
 import {
   Badge,
   Button,
-  ButtonLink,
   CategoryGlyph,
-  CheckRow,
+  Spinner,
   EmptyState,
   Field,
   Notice,
@@ -53,78 +52,6 @@ function StatusBadge({ status }: { status: Organisation['status'] }) {
   if (status === 'approved') return <Badge tone="neem">Approved organisation</Badge>;
   if (status === 'pending') return <Badge tone="haldi">Waiting for admin approval</Badge>;
   return <Badge tone="manjistha">Rejected</Badge>;
-}
-
-function RegisterOrganisation({ onDone }: { onDone: () => Promise<void> }) {
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [area, setArea] = useState(HYDERABAD_AREA_NAMES[0]);
-  const [address, setAddress] = useState('');
-  const [adult, setAdult] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (!adult) {
-      setError('Only adult staff members may register an organisation.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await api.registerOrganisation({ name, description, area, address, adultStaffConfirmed: true });
-      await onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not register the organisation.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
-      <form onSubmit={submit}>
-        <Panel title="Register your organisation" description="An admin checks every organisation before it can post needs.">
-          <div className="space-y-4">
-            <Field label="Organisation name" htmlFor="org-name">
-              <input id="org-name" required className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
-            </Field>
-            <Field label="Who you serve" htmlFor="org-desc" hint="No children's names, photos or ID numbers.">
-              <textarea id="org-desc" required rows={3} className={inputClass} value={description} onChange={(e) => setDescription(e.target.value)} />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Locality" htmlFor="org-area">
-                <select id="org-area" className={inputClass} value={area} onChange={(e) => setArea(e.target.value)}>
-                  {HYDERABAD_AREA_NAMES.map((a) => (
-                    <option key={a}>{a}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Delivery address" htmlFor="org-addr">
-                <input id="org-addr" required className={inputClass} value={address} onChange={(e) => setAddress(e.target.value)} />
-              </Field>
-            </div>
-            <CheckRow checked={adult} onChange={setAdult}>
-              I am an adult staff member authorised to register this organisation.
-            </CheckRow>
-            {error && <Notice tone="error">{error}</Notice>}
-            <div className="flex justify-end">
-              <Button type="submit" loading={busy}>
-                Submit for approval
-              </Button>
-            </div>
-          </div>
-        </Panel>
-      </form>
-      <Panel tone="quiet" title="What happens next">
-        <p className="text-sm text-ink-500">
-          Your organisation stays pending until an admin approves it. Until then you can't post needs. After approval you can
-          describe a need in one sentence and the app proposes the items.
-        </p>
-      </Panel>
-    </div>
-  );
 }
 
 function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () => Promise<void> }) {
@@ -411,7 +338,7 @@ function EditableItem({ item, canEdit, onSaved }: { item: NeedItem; canEdit: boo
 
 export function OrgDashboard() {
   const t = useT();
-  const { user, organisations, refreshMe } = useAuth();
+  const { user, organisations, loading: authLoading } = useAuth();
   const [needs, setNeeds] = useState<Need[]>([]);
   const [items, setItems] = useState<NeedItem[]>([]);
 
@@ -425,29 +352,11 @@ export function OrgDashboard() {
     void load();
   }, [load, user?.id]);
 
-  if (!user || !user.roles.includes('organisation')) {
-    return (
-      <>
-        <PageHeader title="Organisation" description="For adult staff of orphanages and children's homes in Hyderabad." />
-        <Notice tone="info" title={user ? 'Your account does not have the organisation role' : 'Sign in with an organisation account'}>
-          {user ? 'Turn it on from your account page if you are staff at a children’s home.' : 'Or pick a demo organisation person from the switcher.'}
-        </Notice>
-        <div className="mt-4">
-          <ButtonLink to="/auth">Go to account</ButtonLink>
-        </div>
-      </>
-    );
-  }
-
+  // No home on this account yet: the one-form registration page handles every case
+  // (signed out, signed in without the role, or role on but no home).
   const org = organisations[0];
-  if (!org) {
-    return (
-      <>
-        <PageHeader title="Organisation" />
-        <RegisterOrganisation onDone={refreshMe} />
-      </>
-    );
-  }
+  if (authLoading) return <Spinner label="…" />;
+  if (!user || !user.roles.includes('organisation') || !org) return <Navigate to="/register-home" replace />;
 
   const myNeeds = needs.filter((n) => n.orgId === org.id);
 
@@ -523,7 +432,9 @@ export function OrgDashboard() {
         </div>
         <aside className="space-y-8">
           <ActiveRequestsSection title="Items on their way" />
-          <VolunteerRequestsPanel org={org} />
+          <div id="volunteers" className="scroll-mt-24">
+            <VolunteerRequestsPanel org={org} />
+          </div>
         </aside>
       </div>
 

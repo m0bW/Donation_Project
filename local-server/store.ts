@@ -20,6 +20,7 @@ import type {
   Need,
   NeedItem,
   Organisation,
+  EmailVerification,
   PasswordReset,
   Report,
   Request as DonationRequest,
@@ -46,6 +47,7 @@ export interface DatabaseState {
   media: MediaAsset[];
   notifications: AppNotification[];
   passwordResets: PasswordReset[];
+  emailVerifications: EmailVerification[];
   reports: Report[];
 }
 
@@ -89,6 +91,7 @@ export function createInitialSeedState(): DatabaseState {
     media: [],
     notifications: [],
     passwordResets: [],
+    emailVerifications: [],
     reports: [],
   };
 }
@@ -105,7 +108,7 @@ function withAllCollections(parsed: Partial<DatabaseState>): DatabaseState {
   return state;
 }
 
-const SAFE_MEDIA_KEY = /^listings\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+\.(jpg|png|webp)$/;
+const SAFE_MEDIA_KEY = /^(listings\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+\.(jpg|png|webp)|certificates\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+\.(jpg|png|webp|pdf))$/;
 
 export function isSafeMediaKey(key: string): boolean {
   return SAFE_MEDIA_KEY.test(key);

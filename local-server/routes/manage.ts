@@ -173,7 +173,7 @@ export function registerManageRoutes(app: Express, store: LocalStore) {
     const listing = state.listings.find((l) => l.id === req.params.listingId);
     const needItem = listing?.offeredToNeedItemId ? state.needItems.find((n) => n.id === listing.offeredToNeedItemId) : undefined;
     if (!listing || !needItem) return fail(res, 404, 'Offer not found.');
-    const gate = checkApprovedOrgOwner(store, user, needItem.orgId);
+    const gate = checkApprovedOrgOwner(store, user, needItem.orgId, parsed.data.accept ? 'ReserveItem' : undefined);
     if (!gate.ok) return fail(res, gate.status, gate.error);
 
     if (!parsed.data.accept) {

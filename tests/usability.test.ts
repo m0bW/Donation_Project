@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalApp } from '../local-server/app';
 import { createMemoryStore, type LocalStore } from '../local-server/store';
+import { ALL_CHECKS, HOME_REGISTRATION, confirmEmail, uploadCertificate } from './trustHelpers';
 
 let baseUrl = '';
 let store: LocalStore;
@@ -183,8 +184,10 @@ describe('Item 1 — what to do next, per role', () => {
     expect(adminTasks[0].title).toMatch(/waiting for review/);
 
     const lakshmi = await as('demo-org-owner-1');
-    const orgTasks = (await api('/api/home/tasks', { token: lakshmi })).body.tasks as { id: string; title: string; actions?: { label: string; method: string; path: string; body?: unknown }[] }[];
-    expect(orgTasks.some((t) => /wants to help/.test(t.title))).toBe(true); // Fatima, from the seed
+    const orgTasks = (await api('/api/home/tasks', { token: lakshmi })).body.tasks as { id: string; title: string; hrefLabel?: string; actions?: { label: string; method: string; path: string; body?: unknown }[] }[];
+    const fatima = orgTasks.find((t) => /wants to volunteer/.test(t.title)); // Fatima, from the seed
+    expect(fatima?.hrefLabel).toBe('Check ID and approve'); // no one-tap approve: staff must see the ID
+    expect(fatima?.actions?.map((x) => x.label)).toEqual(['Decline']);
     const suggestion = orgTasks.find((t) => t.id.startsWith('o-suggest-'));
     expect(suggestion?.actions?.[0].label).toBe('Reserve');
     // The inline action is a real API call.
@@ -244,5 +247,29 @@ describe('Item 10 — admin tools', () => {
     const stuck = await api('/api/admin/handoffs', { token: admin });
     expect(stuck.body.handoffs.find((h: { id: string }) => h.id === r.id)?.reason).toMatch(/Locked/);
     expect((await post(`/api/requests/${r.id}/cancel`, admin, { reason: 'Stuck' })).status).toBe(200);
+  });
+});
+
+describe('Registering a home', () => {
+  it('creates a pending home and tells every admin, who can then approve it', async () => {
+    const signup = await post('/api/auth/signup', undefined, {
+      email: 'staff@hopehome.example', password: 'Password123!', name: 'Home Staff', area: 'Kukatpally', roles: ['organisation'], adultConfirmed: true,
+    });
+    const staff = signup.body.token as string;
+    await confirmEmail(baseUrl, staff, signup.body.devVerificationCode);
+    const reg = await post('/api/organisations', staff, {
+      name: 'Hope Home', description: '30 boys aged 8 to 15', area: 'Kukatpally', address: 'Road 4, Kukatpally',
+      ...HOME_REGISTRATION, certificateKey: await uploadCertificate(baseUrl, staff), adultStaffConfirmed: true,
+    });
+    expect(reg.status).toBe(201);
+    expect(reg.body.organisation.status).toBe('pending');
+
+    const admin = await as('demo-admin-1');
+    const inbox = await api('/api/notifications', { token: admin });
+    expect(inbox.body.notifications[0]).toMatchObject({ kind: 'org_submitted', title: 'Hope Home asked to join', link: '/admin' });
+
+    await post(`/api/admin/organisations/${reg.body.organisation.id}/review`, admin, { status: 'approved', ...ALL_CHECKS });
+    const staffInbox = await api('/api/notifications', { token: staff });
+    expect(staffInbox.body.notifications.some((n: { kind: string }) => n.kind === 'org_reviewed')).toBe(true);
   });
 });

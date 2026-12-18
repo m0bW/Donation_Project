@@ -13,6 +13,7 @@ export const DEMO_USERS: User[] = [
     adultConfirmed: true,
     isDemo: true,
     createdAt: BASE_TIME,
+    emailVerifiedAt: BASE_TIME,
   },
   {
     id: 'demo-donor-1',
@@ -25,6 +26,7 @@ export const DEMO_USERS: User[] = [
     adultConfirmed: true,
     isDemo: true,
     createdAt: BASE_TIME,
+    emailVerifiedAt: BASE_TIME,
   },
   {
     id: 'demo-donor-vol-1',
@@ -37,6 +39,7 @@ export const DEMO_USERS: User[] = [
     adultConfirmed: true,
     isDemo: true,
     createdAt: BASE_TIME,
+    emailVerifiedAt: BASE_TIME,
   },
   {
     id: 'demo-vol-2',
@@ -48,6 +51,7 @@ export const DEMO_USERS: User[] = [
     adultConfirmed: true,
     isDemo: true,
     createdAt: BASE_TIME,
+    emailVerifiedAt: BASE_TIME,
   },
   {
     id: 'demo-vol-3',
@@ -59,6 +63,7 @@ export const DEMO_USERS: User[] = [
     adultConfirmed: true,
     isDemo: true,
     createdAt: BASE_TIME,
+    emailVerifiedAt: BASE_TIME,
   },
   {
     id: 'demo-vol-4',
@@ -70,6 +75,7 @@ export const DEMO_USERS: User[] = [
     adultConfirmed: true,
     isDemo: true,
     createdAt: BASE_TIME,
+    emailVerifiedAt: BASE_TIME,
   },
   {
     id: 'demo-org-owner-1',
@@ -81,6 +87,7 @@ export const DEMO_USERS: User[] = [
     adultConfirmed: true,
     isDemo: true,
     createdAt: BASE_TIME,
+    emailVerifiedAt: BASE_TIME,
   },
   {
     id: 'demo-org-owner-2',
@@ -92,6 +99,7 @@ export const DEMO_USERS: User[] = [
     adultConfirmed: true,
     isDemo: true,
     createdAt: BASE_TIME,
+    emailVerifiedAt: BASE_TIME,
   },
   {
     id: 'demo-org-owner-3',
@@ -103,6 +111,7 @@ export const DEMO_USERS: User[] = [
     adultConfirmed: true,
     isDemo: true,
     createdAt: BASE_TIME,
+    emailVerifiedAt: BASE_TIME,
   },
 ];
 
@@ -160,6 +169,11 @@ export const DEMO_ORGANISATIONS: Organisation[] = [
     adultStaffConfirmed: true,
     reviewedBy: 'demo-admin-1',
     reviewedAt: BASE_TIME,
+    registrationType: 'cci',
+    registrationNumber: 'CCI/TS/HYD/2019/0142',
+    darpanId: 'TS/2019/0234567',
+    contactPhone: '+91 98480 00101',
+    verification: { certificateChecked: true, registrationChecked: true, phoneChecked: true, checkedBy: 'demo-admin-1', checkedAt: BASE_TIME },
     isDemo: true,
     createdAt: BASE_TIME,
   },
@@ -175,6 +189,10 @@ export const DEMO_ORGANISATIONS: Organisation[] = [
     adultStaffConfirmed: true,
     reviewedBy: 'demo-admin-1',
     reviewedAt: BASE_TIME,
+    registrationType: 'trust',
+    registrationNumber: 'TS/SEC/TRUST/2016/0877',
+    contactPhone: '+91 98480 00202',
+    verification: { certificateChecked: true, registrationChecked: true, phoneChecked: true, checkedBy: 'demo-admin-1', checkedAt: BASE_TIME },
     isDemo: true,
     createdAt: BASE_TIME,
   },
@@ -188,6 +206,9 @@ export const DEMO_ORGANISATIONS: Organisation[] = [
     ...HYDERABAD_LOCALITIES['Banjara Hills'],
     status: 'pending',
     adultStaffConfirmed: true,
+    registrationType: 'society',
+    registrationNumber: 'TS/HYD/SOC/2024/1190',
+    contactPhone: '+91 98480 00303',
     isDemo: true,
     createdAt: BASE_TIME,
   },
@@ -522,9 +543,10 @@ export function buildDemoSessionData(now = new Date()): {
       },
     ],
     volunteerApprovals: [
-      { id: 'demo-org-1#demo-vol-3', orgId: 'demo-org-1', userId: 'demo-vol-3', status: 'approved', reviewedAt: created, createdAt: created, isDemo: true },
+      { id: 'demo-org-1#demo-vol-3', orgId: 'demo-org-1', userId: 'demo-vol-3', status: 'approved', idChecked: true, idCheckedBy: 'demo-org-owner-1', reviewedAt: created, createdAt: created, isDemo: true },
+      { id: 'demo-org-2#demo-vol-2', orgId: 'demo-org-2', userId: 'demo-vol-2', status: 'approved', idChecked: true, idCheckedBy: 'demo-org-owner-2', reviewedAt: created, createdAt: created, isDemo: true },
       { id: 'demo-org-1#demo-vol-4', orgId: 'demo-org-1', userId: 'demo-vol-4', status: 'pending', createdAt: created, isDemo: true },
-      { id: 'demo-org-2#demo-donor-vol-1', orgId: 'demo-org-2', userId: 'demo-donor-vol-1', status: 'approved', reviewedAt: created, createdAt: created, isDemo: true },
+      { id: 'demo-org-2#demo-donor-vol-1', orgId: 'demo-org-2', userId: 'demo-donor-vol-1', status: 'approved', idChecked: true, idCheckedBy: 'demo-org-owner-2', reviewedAt: created, createdAt: created, isDemo: true },
     ],
     bookings: [
       { id: 'demo-booking-1', sessionId: 'demo-session-1', orgId: 'demo-org-1', userId: 'demo-vol-3', status: 'booked', hoursConfirmed: 0, createdAt: created, isDemo: true },

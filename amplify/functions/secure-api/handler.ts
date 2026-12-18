@@ -204,7 +204,7 @@ async function registerOrganisation(event: ResolverEvent, caller: Caller) {
   if (active) throw new Error(`You already registered ${active.name}. One organisation per staff account.`);
 
   const coords = HYDERABAD_LOCALITIES[parsed.data.area];
-  return unwrap(
+  const created = unwrap(
     await client.models.Organisation.create({
       ownerId: caller.sub,
       name: parsed.data.name,
@@ -215,9 +215,29 @@ async function registerOrganisation(event: ResolverEvent, caller: Caller) {
       lng: coords.lng,
       status: 'pending', // always: any client-supplied status is ignored
       adultStaffConfirmed: true,
+      registrationType: parsed.data.registrationType,
+      registrationNumber: parsed.data.registrationNumber,
+      darpanId: parsed.data.darpanId || null,
     }),
     'Create organisation',
   );
+  if (!created) throw new Error('Could not create organisation.');
+  unwrap(
+    await client.models.OrganisationPrivate.create({
+      id: created.id,
+      orgId: created.id,
+      contactPhone: parsed.data.contactPhone,
+      certificateKey: parsed.data.certificateKey,
+    }),
+    'Save private contact details',
+  );
+  const users = await listAll((t) => client.models.User.list({ limit: 500, nextToken: t }), 'users');
+  await notifyUsers(
+    client,
+    users.filter((u) => u.roles.includes('admin')).map((u) => u.id),
+    { kind: 'org_submitted', title: `${parsed.data.name} asked to join`, body: `${parsed.data.area}. Check the details and approve or reject.`, link: '/admin' },
+  );
+  return created;
 }
 
 async function reviewOrganisation(event: ResolverEvent, caller: Caller) {
@@ -225,11 +245,29 @@ async function reviewOrganisation(event: ResolverEvent, caller: Caller) {
   const orgId = String(event.arguments.orgId ?? '');
   const parsed = reviewOrganisationSchema.safeParse(event.arguments);
   if (!orgId || !parsed.success) throw new Error('Invalid review payload.');
+  const approving = parsed.data.status === 'approved';
+  // Same rule as Cedar policy "home-checks-incomplete" (shared/policies/sevasetu.cedar).
+  if (approving && !(parsed.data.certificateChecked && parsed.data.registrationChecked && parsed.data.phoneChecked)) {
+    throw new Error('Forbidden: check the certificate, the registration number and the phone number before approving.');
+  }
   const client = await getDataClient();
+  const org = unwrap(await client.models.Organisation.get({ id: orgId }), 'Load organisation');
+  // Same rule as Cedar policy "no-self-approval".
+  if (org?.ownerId === caller.sub) throw new Error('Forbidden: you cannot approve your own home.');
   return unwrap(
     await client.models.Organisation.update({
       id: orgId,
       status: parsed.data.status,
+      verification: approving
+        ? JSON.stringify({
+            certificateChecked: true,
+            registrationChecked: true,
+            phoneChecked: true,
+            note: parsed.data.note,
+            checkedBy: caller.sub,
+            checkedAt: new Date().toISOString(),
+          })
+        : null,
       reviewedBy: caller.sub,
       reviewedAt: new Date().toISOString(),
       rejectionReason: parsed.data.status === 'rejected' ? parsed.data.rejectionReason || 'Verification incomplete' : null,

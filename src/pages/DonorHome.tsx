@@ -8,6 +8,7 @@ import { ButtonLink, EmptyState, Notice, Panel, Section, SetuBar, Spinner, TextL
 import { api, type SearchParams } from '../lib/api';
 import { FilterBar } from '../components/FilterBar';
 import { useT } from '../i18n';
+import { WinterDrive } from '../components/WinterDrive';
 import { useAuth } from '../lib/auth';
 
 const URGENCY_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -117,7 +118,7 @@ export function DonorHome() {
               </div>
               <h1 id="hero-title" className="type-display max-w-[16ch] text-[2.5rem] sm:text-[3.5rem] lg:text-[4rem]">
                 {heroOrg.name} needs{' '}
-                <span className="text-manjistha-600">{stillNeeded(hero.item)} more</span>{' '}
+                {stillNeeded(hero.item)} more{' '}
                 {lowerFirst(hero.item.title)}.
               </h1>
               <p className="mt-4 max-w-xl text-[17px] text-ink-700">
@@ -144,6 +145,8 @@ export function DonorHome() {
           {error && <Notice tone="error" className="mt-6">{error}</Notice>}
         </section>
 
+        {!loading && <WinterDrive needs={needs} items={needItems} orgs={orgs} className="rounded-[var(--radius-card)]" />}
+
         {moreNeeds.length > 0 && (
           <Section title={t('give.alsoNeeded')} actions={<TextLink to="/needs">{t('give.allNeeds')}</TextLink>}>
             <div className="grid gap-4 xl:grid-cols-2">
@@ -154,6 +157,7 @@ export function DonorHome() {
                   items={needItems.filter((ni) => ni.needId === need.id)}
                   orgName={orgById.get(need.orgId)?.name}
                   orgArea={orgById.get(need.orgId)?.area}
+                  verifiedAt={orgById.get(need.orgId)?.verification?.checkedAt}
                 />
               ))}
             </div>

@@ -221,3 +221,19 @@ Because AWS credentials may not be configured during initial local development, 
 | Read `Listing` exact address/coords | `donor` (owner) OR assigned `volunteer` when `Request.status in ['accepted', 'picked_up']` | Stripped from all public list/match payloads |
 | Read / Write `Message` | `donorId`, `org.ownerId`, or `volunteerId` on that `Request` | Rejected with `403 Forbidden` for any other authenticated user |
 | Public `/verify/:certificateId` | Public (unauthenticated) | Returns **only** `{ volunteerName, hours, issuedAt }` |
+
+## Trust rules (Cedar)
+
+Who may do what is written once, as Cedar policies, in `shared/policies/sevasetu.cedar` (Cedar is AWS's open-source authorization language). `shared/server/policy.ts` loads the file with `@cedar-policy/cedar-wasm`, builds the person and the home as Cedar entities, and asks `isAuthorized` before every sensitive action: listing an item, claiming a pickup, registering a home, posting a need, reserving an item, approving a volunteer and approving a home. It fails closed: if Cedar errors, the action is refused. A refusal returns the policy id (for example `id-not-checked`) and a plain-language message.
+
+| Policy | Rule |
+|---|---|
+| `email-not-verified` | Confirm your email before giving, collecting, posting or registering a home |
+| `id-not-checked` | A partner home must have seen a volunteer's photo ID in person before their first pickup |
+| `new-volunteer-limit` | One pickup at a time until 2 deliveries or 4 hours confirmed by homes |
+| `volunteer-id-not-seen` | Staff must tick "I saw their photo ID" to approve a volunteer |
+| `home-checks-incomplete` | An admin approves a home only after checking its certificate, registration number and phone |
+| `no-self-approval` | Nobody approves their own home |
+| `account-suspended` | A suspended account can do nothing |
+
+Homes give their registration type (Child Care Institution under the JJ Act, trust, society or Section 8 company), registration number, optional NGO Darpan ID, a phone number and a certificate. The phone and certificate are visible to admins only. On AWS (Path B) the Lambdas enforce the same rules in code, and the next step is to load this file into Amazon Verified Permissions.

@@ -1,11 +1,34 @@
 import crypto from 'node:crypto';
 import type { Express, Response } from 'express';
 import { HYDERABAD_LOCALITIES } from '../../shared/constants';
-import { changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, updateProfileSchema } from '../../shared/schemas';
+import { changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, updateProfileSchema, verifyEmailSchema } from '../../shared/schemas';
+import type { User } from '../../shared/types';
 import { type AuthenticatedRequest, requireAuth, sanitizeUser, signAuthToken } from '../auth';
 import { type LocalStore, hashPassword, verifyPassword } from '../store';
 
 const RESET_TTL_MINUTES = 30;
+const EMAIL_CODE_TTL_MINUTES = 30;
+const EMAIL_CODE_MAX_ATTEMPTS = 5;
+
+/**
+ * Trust: a fresh 6-digit code proves the person owns their email. On AWS, Cognito sends and checks this
+ * code itself (confirmSignUp). Locally there is no email, so the code is printed for the tester.
+ * Returns the code so the caller can show it in demo mode only.
+ */
+export function issueEmailCode(store: LocalStore, user: User): string {
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  const state = store.getState();
+  state.emailVerifications = state.emailVerifications.filter((v) => v.userId !== user.id);
+  state.emailVerifications.push({
+    userId: user.id,
+    codeHash: sha256(`${user.id}:${code}`),
+    expiresAt: new Date(Date.now() + EMAIL_CODE_TTL_MINUTES * 60_000).toISOString(),
+    attempts: 0,
+  });
+  store.save();
+  console.log(`[SevaSetu] Email code for ${user.email}: ${code}`);
+  return code;
+}
 const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
 
 function fail(res: Response, status: number, error: string) {
@@ -67,6 +90,34 @@ export function registerAccountRoutes(app: Express, store: LocalStore, options: 
       if (options.exposeDevResetLink) reply.devResetLink = link;
     }
     res.json(reply);
+  });
+
+  app.post('/api/auth/verify-email', requireAuth, (req: AuthenticatedRequest, res) => {
+    const parsed = verifyEmailSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Enter the 6-digit code.');
+    const state = store.getState();
+    const user = req.currentUser!;
+    if (user.emailVerifiedAt) return void res.json({ user: sanitizeUser(user, true) });
+    const entry = state.emailVerifications.find((v) => v.userId === user.id);
+    if (!entry || new Date(entry.expiresAt) < new Date()) return fail(res, 400, 'This code has expired. Send a new one.');
+    if (entry.attempts >= EMAIL_CODE_MAX_ATTEMPTS) return fail(res, 429, 'Too many wrong codes. Send a new one.');
+    if (entry.codeHash !== sha256(`${user.id}:${parsed.data.code}`)) {
+      entry.attempts += 1;
+      store.save();
+      return fail(res, 400, `That code is not right. ${EMAIL_CODE_MAX_ATTEMPTS - entry.attempts} tries left.`);
+    }
+    const stored = state.users.find((u) => u.id === user.id)!;
+    stored.emailVerifiedAt = new Date().toISOString();
+    state.emailVerifications = state.emailVerifications.filter((v) => v !== entry);
+    store.save();
+    res.json({ user: sanitizeUser(stored, true) });
+  });
+
+  app.post('/api/auth/verify-email/resend', requireAuth, (req: AuthenticatedRequest, res) => {
+    const user = req.currentUser!;
+    if (user.emailVerifiedAt) return void res.json({ message: 'Your email is already confirmed.' });
+    const code = issueEmailCode(store, user);
+    res.json({ message: `We sent a new code to ${user.email}.`, ...(options.exposeDevResetLink ? { devVerificationCode: code } : {}) });
   });
 
   app.post('/api/auth/reset', (req, res) => {

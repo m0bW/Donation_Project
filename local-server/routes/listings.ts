@@ -1,11 +1,13 @@
 import crypto from 'node:crypto';
 import type { Express, Response } from 'express';
 import { listingDraftRequestSchema } from '../../shared/ai';
-import { createListingSchema, photoUploadSchema } from '../../shared/schemas';
+import { MAX_IMAGE_BYTES } from '../../shared/constants';
+import { certificateUploadSchema, createListingSchema, photoUploadSchema } from '../../shared/schemas';
+import { authorize } from '../../shared/server/policy';
 import { checkImageUpload } from '../../shared/safety';
 import type { Listing, MediaAsset, PublicListing } from '../../shared/types';
 import type { AiProvider } from '../aiProvider';
-import { type AuthenticatedRequest, hmac, requireRole, safeEqual } from '../auth';
+import { type AuthenticatedRequest, hmac, requireAuth, requireRole, safeEqual } from '../auth';
 import type { LocalStore } from '../store';
 import { attachOffer } from './manage';
 
@@ -45,8 +47,44 @@ function fail(res: Response, status: number, error: string, extra: Record<string
 }
 
 export function registerListingRoutes(app: Express, store: LocalStore, ai: AiProvider) {
+  // Trust: a home's registration certificate. Private; only the home's staff and admins can open it.
+  app.post('/api/organisations/certificate', requireAuth, (req: AuthenticatedRequest, res) => {
+    const user = req.currentUser!;
+    const allowed = authorize(store.getState(), user, 'RegisterHome');
+    if (!allowed.allowed) return fail(res, 403, allowed.message, { rule: allowed.rule });
+    const parsed = certificateUploadSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid file');
+    const bytes = decodeBase64(parsed.data.dataBase64);
+    let mimeType: string;
+    if (parsed.data.mimeType === 'application/pdf') {
+      // Check the real file, not the name: a PDF starts with "%PDF-".
+      if (bytes.length > MAX_IMAGE_BYTES) return fail(res, 400, 'The file is larger than 5 MB.');
+      if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') return fail(res, 400, 'This file is not a real PDF.');
+      mimeType = 'application/pdf';
+    } else {
+      const check = checkImageUpload(bytes, parsed.data.mimeType);
+      if (!check.ok || !check.mimeType) return fail(res, 400, check.error ?? 'Invalid image');
+      mimeType = check.mimeType;
+    }
+    const ext = mimeType === 'application/pdf' ? 'pdf' : EXTENSIONS[mimeType];
+    const key = `certificates/${user.id}/${crypto.randomUUID()}.${ext}`;
+    store.putMedia(key, bytes);
+    store.getState().media.push({
+      key,
+      ownerId: user.id,
+      mimeType: mimeType as MediaAsset['mimeType'],
+      sizeBytes: bytes.length,
+      originalName: parsed.data.fileName,
+      createdAt: new Date().toISOString(),
+    });
+    store.save();
+    res.status(201).json({ certificateKey: key, fileName: parsed.data.fileName });
+  });
+
   // Step 1: upload a photo -> MIME/size/magic-byte check -> moderation gate -> private store.
   app.post('/api/listings/photo', requireRole('donor'), async (req: AuthenticatedRequest, res) => {
+    const gate = authorize(store.getState(), req.currentUser!, 'CreateListing');
+    if (!gate.allowed) return fail(res, 403, gate.message, { rule: gate.rule });
     const parsed = photoUploadSchema.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid photo upload');
 
@@ -109,6 +147,8 @@ export function registerListingRoutes(app: Express, store: LocalStore, ai: AiPro
 
   // Step 3: donor reviews/edits and publishes.
   app.post('/api/listings', requireRole('donor'), (req: AuthenticatedRequest, res) => {
+    const allowed = authorize(store.getState(), req.currentUser!, 'CreateListing');
+    if (!allowed.allowed) return fail(res, 403, allowed.message, { rule: allowed.rule });
     const parsed = createListingSchema.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid listing');
 

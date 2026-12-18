@@ -6,12 +6,23 @@ import { findGovernmentId } from '../../shared/safety';
 import type { Need, NeedItem, Organisation, User } from '../../shared/types';
 import type { AiProvider } from '../aiProvider';
 import { type AuthenticatedRequest, requireAuth } from '../auth';
+import { authorize, type PolicyAction } from '../../shared/server/policy';
 import type { LocalStore } from '../store';
 
 type OrgCheck = { ok: true; org: Organisation } | { ok: false; status: number; error: string };
 
 /** The one gate every org write goes through: caller owns the org AND it is approved. */
-export function checkApprovedOrgOwner(store: LocalStore, user: User, orgId: string): OrgCheck {
+/**
+ * The home's own staff, on an approved home. With an action, the Cedar trust rules are asked too
+ * (for example: email confirmed before posting a need, ID seen before approving a volunteer).
+ */
+export function checkApprovedOrgOwner(
+  store: LocalStore,
+  user: User,
+  orgId: string,
+  action?: PolicyAction,
+  context?: Record<string, boolean>,
+): OrgCheck {
   if (!user.roles.includes('organisation')) {
     return { ok: false, status: 403, error: 'Only verified organisation accounts can do this.' };
   }
@@ -24,6 +35,10 @@ export function checkApprovedOrgOwner(store: LocalStore, user: User, orgId: stri
       status: 403,
       error: `Organisation status is '${org.status}'. Unapproved organisations cannot post needs or requests.`,
     };
+  }
+  if (action) {
+    const decision = authorize(store.getState(), user, action, { org, context });
+    if (!decision.allowed) return { ok: false, status: 403, error: decision.message };
   }
   return { ok: true, org };
 }
@@ -63,7 +78,7 @@ export function registerNeedRoutes(app: Express, store: LocalStore, ai: AiProvid
     const parsed = createNeedSchema.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid need payload');
 
-    const gate = checkApprovedOrgOwner(store, req.currentUser!, parsed.data.orgId);
+    const gate = checkApprovedOrgOwner(store, req.currentUser!, parsed.data.orgId, 'PostNeed');
     if (!gate.ok) return fail(res, gate.status, gate.error);
 
     const state = store.getState();

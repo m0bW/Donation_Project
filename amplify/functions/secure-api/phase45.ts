@@ -112,6 +112,14 @@ export async function acceptDeliveryRequestLambda(event: ResolverEvent, caller: 
   if (!canVolunteerAcceptDeliveries(profile as unknown as VolunteerProfile)) {
     throw new Error('Forbidden: your help type must include deliveries.');
   }
+  // Same rule as Cedar policy "id-not-checked": a partner home must have seen the volunteer's photo ID.
+  const approvals = unwrap(
+    await client.models.VolunteerApproval.list({ filter: { userId: { eq: caller.sub }, idChecked: { eq: true } } }),
+    'Check ID',
+  );
+  if (!approvals.some((a) => a.status === 'approved')) {
+    throw new Error('Forbidden: a partner home must see your photo ID in person before your first pickup.');
+  }
   const requestId = String(event.arguments.requestId ?? '');
   const request = unwrap(await client.models.Request.get({ id: requestId }), 'Load request');
   if (!request) throw new Error('Delivery request not found.');

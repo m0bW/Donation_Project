@@ -14,7 +14,9 @@ import type {
   Message,
   Need,
   NeedItem,
+  OrgRegistrationType,
   Organisation,
+  TrustSummary,
   PublicListing,
   RequestDetailView,
   Session,
@@ -79,7 +81,12 @@ export interface AuthResponse {
   user: User;
   volunteerProfile?: VolunteerProfile;
   organisations?: Organisation[];
+  /** Local demo only (no email server): the code that would have been emailed. */
+  devVerificationCode?: string;
 }
+
+/** What admins see: the home plus a short-lived link to its certificate. */
+export type AdminOrganisation = Organisation & { certificateUrl?: string };
 
 export interface DemoPersona {
   id: string;
@@ -253,7 +260,14 @@ export const api = {
     apiRequest<AuthResponse>('/api/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
 
   me: () =>
-    apiRequest<{ user: User; volunteerProfile?: VolunteerProfile; organisations: Organisation[] }>('/api/auth/me'),
+    apiRequest<{ user: User; volunteerProfile?: VolunteerProfile; organisations: Organisation[]; trust?: TrustSummary }>('/api/auth/me'),
+
+  verifyEmail: (code: string) =>
+    apiRequest<{ user: User }>('/api/auth/verify-email', { method: 'POST', body: JSON.stringify({ code }) }),
+  resendEmailCode: () =>
+    apiRequest<{ message: string; devVerificationCode?: string }>('/api/auth/verify-email/resend', { method: 'POST' }),
+  uploadCertificate: (payload: { fileName: string; mimeType: string; dataBase64: string }) =>
+    apiRequest<{ certificateKey: string; fileName: string }>('/api/organisations/certificate', { method: 'POST', body: JSON.stringify(payload) }),
 
   updateRoles: (payload: {
     roles: SelfAssignableRole[];
@@ -278,10 +292,25 @@ export const api = {
     description: string;
     area: string;
     address: string;
+    registrationType: OrgRegistrationType;
+    registrationNumber: string;
+    darpanId?: string;
+    contactPhone: string;
+    certificateKey: string;
     adultStaffConfirmed: true;
   }) => apiRequest<{ organisation: Organisation }>('/api/organisations', { method: 'POST', body: JSON.stringify(payload) }),
 
-  reviewOrganisation: (orgId: string, payload: { status: 'approved' | 'rejected'; rejectionReason?: string }) =>
+  reviewOrganisation: (
+    orgId: string,
+    payload: {
+      status: 'approved' | 'rejected';
+      rejectionReason?: string;
+      certificateChecked?: boolean;
+      registrationChecked?: boolean;
+      phoneChecked?: boolean;
+      note?: string;
+    },
+  ) =>
     apiRequest<{ organisation: Organisation }>(`/api/admin/organisations/${orgId}/review`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -384,8 +413,11 @@ export const api = {
   requestApproval: (orgId: string) =>
     apiRequest<{ approval: VolunteerApproval }>(`/api/organisations/${encodeURIComponent(orgId)}/approvals`, { method: 'POST' }),
   listApprovals: () => apiRequest<{ approvals: ApprovalView[] }>('/api/approvals'),
-  reviewApproval: (id: string, status: 'approved' | 'rejected') =>
-    apiRequest<{ approval: VolunteerApproval }>(`/api/approvals/${encodeURIComponent(id)}/review`, { method: 'POST', body: JSON.stringify({ status }) }),
+  reviewApproval: (id: string, status: 'approved' | 'rejected', idSeen = false) =>
+    apiRequest<{ approval: VolunteerApproval }>(`/api/approvals/${encodeURIComponent(id)}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ status, idSeen }),
+    }),
   bookSession: (id: string) => apiRequest<{ booking: Booking }>(`/api/sessions/${id}/book`, { method: 'POST' }),
   cancelBooking: (id: string) => apiRequest<{ booking: Booking }>(`/api/bookings/${id}/cancel`, { method: 'POST' }),
   sessionBookings: (id: string) => apiRequest<{ bookings: (Booking & { volunteerName: string })[] }>(`/api/sessions/${id}/bookings`),

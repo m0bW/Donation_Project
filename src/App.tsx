@@ -8,21 +8,28 @@ import { AuthPage } from './pages/AuthPage';
 import { DonorHome } from './pages/DonorHome';
 import { HomePage } from './pages/HomePage';
 import { ImpactPage } from './pages/ImpactPage';
+import { LandingPage } from './pages/LandingPage';
 import { MatchesPage } from './pages/MatchesPage';
 import { MyItemPage } from './pages/MyItemPage';
 import { NeedsPage } from './pages/NeedsPage';
 import { NewListingPage } from './pages/NewListingPage';
 import { OrgDashboard } from './pages/OrgDashboard';
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages';
+import { RegisterHomePage } from './pages/RegisterHomePage';
 import { RequestDetailPage } from './pages/RequestDetailPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { VerifyPage } from './pages/VerifyPage';
 import { VolunteerHome } from './pages/VolunteerHome';
 
-/** Signed in: your own home screen. Signed out: the public giving page. */
-function RootRedirect() {
+/** Signed in: your own home screen. Signed out: the landing page. */
+function Root() {
   const { user, loading } = useAuth();
   if (loading) return <Spinner label="…" />;
-  return <Navigate to={user ? '/home' : '/donor'} replace />;
+  return user ? <Navigate to="/home" replace /> : <LandingPage />;
+}
+
+function NotFound() {
+  return <Navigate to="/" replace />;
 }
 
 export function App() {
@@ -32,7 +39,7 @@ export function App() {
         <BrowserRouter>
           <Layout>
             <Routes>
-              <Route path="/" element={<RootRedirect />} />
+              <Route path="/" element={<Root />} />
               <Route path="/home" element={<HomePage />} />
               <Route path="/donor" element={<DonorHome />} />
               <Route path="/donor/new" element={<NewListingPage />} />
@@ -40,6 +47,8 @@ export function App() {
               <Route path="/needs" element={<NeedsPage />} />
               <Route path="/volunteer" element={<VolunteerHome />} />
               <Route path="/org" element={<OrgDashboard />} />
+              <Route path="/register-home" element={<RegisterHomePage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
               <Route path="/requests/:id" element={<RequestDetailPage />} />
               <Route path="/impact" element={<ImpactPage />} />
               <Route path="/matches" element={<MatchesPage />} />
@@ -48,7 +57,7 @@ export function App() {
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/verify/:id" element={<VerifyPage />} />
-              <Route path="*" element={<RootRedirect />} />
+              <Route path="*" element={<NotFound />} />
             </Routes>
           </Layout>
         </BrowserRouter>

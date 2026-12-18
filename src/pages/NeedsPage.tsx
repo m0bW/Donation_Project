@@ -91,6 +91,7 @@ export function NeedsPage() {
               items={items.filter((i) => i.needId === need.id)}
               orgName={orgById.get(need.orgId)?.name}
               orgArea={orgById.get(need.orgId)?.area}
+              verifiedAt={orgById.get(need.orgId)?.verification?.checkedAt}
             />
           ))}
         </div>
