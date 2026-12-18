@@ -1,5 +1,6 @@
 import type { ListingAiDraft, NeedKitProposal } from '../../shared/ai';
 import type { AllowedCategory, ItemCondition, SelfAssignableRole, VolunteerHelpType } from '../../shared/constants';
+import type { ImpactSummary } from '../../shared/impact';
 import type { ModerationReason } from '../../shared/safety';
 import type { Need, NeedItem, Organisation, PublicListing, User, VolunteerProfile } from '../../shared/types';
 
@@ -199,4 +200,8 @@ export const api = {
     apiRequest<{ needItem: NeedItem }>(`/api/need-items/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
   listVolunteers: () => apiRequest<{ volunteers: VolunteerPublicSummary[] }>('/api/volunteers'),
+
+  // Flow 8
+  getImpact: (includeDemo = true) =>
+    apiRequest<ImpactSummary>(`/api/impact?includeDemo=${includeDemo ? 'true' : 'false'}`),
 };

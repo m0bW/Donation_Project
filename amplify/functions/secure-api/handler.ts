@@ -5,6 +5,7 @@ import {
 } from '@aws-sdk/client-cognito-identity-provider';
 import { GetObjectTaggingCommand, S3Client } from '@aws-sdk/client-s3';
 import { z } from 'zod';
+import { computeImpactSummary } from '../../../shared/impact';
 import { HYDERABAD_LOCALITIES, SELF_ASSIGNABLE_ROLES } from '../../../shared/constants';
 import {
   areaSchema,
@@ -319,10 +320,46 @@ async function verifyCertificate(event: ResolverEvent) {
   return cert ? { volunteerName: cert.volunteerName, hours: cert.hours, issuedAt: cert.issuedAt } : null;
 }
 
+async function listAll<T>(
+  fetchPage: (nextToken?: string | null) => Promise<{ data: T[]; nextToken?: string | null; errors?: { message: string }[] }>,
+  what: string,
+): Promise<T[]> {
+  const all: T[] = [];
+  let nextToken: string | null | undefined;
+  do {
+    const res = await fetchPage(nextToken);
+    if (res.errors?.length) throw new Error(`${what} failed: ${res.errors[0].message}`);
+    all.push(...res.data);
+    nextToken = res.nextToken;
+  } while (nextToken);
+  return all;
+}
+
+async function getImpactSummary(event: ResolverEvent) {
+  const client = await getDataClient();
+  const includeDemo = event.arguments.includeDemo !== false;
+  const [organisations, needs, needItems, listings, volunteerProfiles, users, requests] = await Promise.all([
+    listAll((nextToken) => client.models.Organisation.list({ limit: 500, nextToken }), 'List organisations'),
+    listAll((nextToken) => client.models.Need.list({ limit: 500, nextToken }), 'List needs'),
+    listAll((nextToken) => client.models.NeedItem.list({ limit: 500, nextToken }), 'List need items'),
+    listAll((nextToken) => client.models.Listing.list({ limit: 500, nextToken }), 'List listings'),
+    listAll((nextToken) => client.models.VolunteerProfile.list({ limit: 500, nextToken }), 'List volunteer profiles'),
+    listAll((nextToken) => client.models.User.list({ limit: 500, nextToken }), 'List users'),
+    listAll((nextToken) => client.models.Request.list({ limit: 500, nextToken }), 'List requests'),
+  ]);
+
+  return computeImpactSummary(
+    { organisations, needs, needItems, listings, volunteerProfiles, users, requests },
+    { includeDemo },
+  );
+}
+
 export const handler = async (event: ResolverEvent) => {
   switch (event.info.fieldName) {
     case 'verifyCertificate':
       return verifyCertificate(event);
+    case 'getImpactSummary':
+      return getImpactSummary(event);
     case 'assignSelfRoles':
       return assignSelfRoles(event, getCaller(event));
     case 'registerOrganisation':
