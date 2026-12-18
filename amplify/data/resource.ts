@@ -403,6 +403,89 @@ const schema = a
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(aiAssist)),
 
+    // --- Flow 9: sessions, approvals, bookings, certificates, pooled routes --------------
+    createSession: a
+      .mutation()
+      .arguments({
+        orgId: a.id().required(),
+        title: a.string().required(),
+        description: a.string(),
+        skills: a.string().array(),
+        startsAt: a.string().required(),
+        hours: a.float().required(),
+        seats: a.integer().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    listSessions: a
+      .query()
+      .arguments({ scope: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    requestVolunteerApproval: a
+      .mutation()
+      .arguments({ orgId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    reviewVolunteerApproval: a
+      .mutation()
+      .arguments({ id: a.id().required(), status: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    bookSession: a
+      .mutation()
+      .arguments({ sessionId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    cancelBooking: a
+      .mutation()
+      .arguments({ bookingId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    confirmBooking: a
+      .mutation()
+      .arguments({ bookingId: a.id().required(), attended: a.boolean().required(), hours: a.float() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    issueCertificate: a
+      .mutation()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    listVolunteerApprovals: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    listSessionBookings: a
+      .query()
+      .arguments({ sessionId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    getPooledRoute: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
     getImpactSummary: a
       .query()
       .arguments({ includeDemo: a.boolean() })

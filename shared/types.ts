@@ -59,6 +59,8 @@ export interface VolunteerApproval {
   userId: string;
   status: ApprovalStatus;
   reviewedAt?: string;
+  createdAt?: string;
+  isDemo?: boolean;
 }
 
 export interface Need {
@@ -142,6 +144,8 @@ export interface Request {
   codeSalt?: string;
   attempts: number;
   timeoutScheduleName?: string;
+  /** Flow 9: an accepted pickup must be confirmed before this time or it returns to the feed. */
+  pickupDeadline?: string;
   timeline: TimelineEvent[];
   createdAt: string;
 }
@@ -155,6 +159,9 @@ export interface Session {
   hours: number;
   seats: number;
   seatsBooked: number;
+  description?: string;
+  createdAt?: string;
+  isDemo?: boolean;
 }
 
 export interface Booking {
@@ -164,6 +171,9 @@ export interface Booking {
   userId: string;
   status: BookingStatus;
   hoursConfirmed: number;
+  createdAt?: string;
+  confirmedAt?: string;
+  isDemo?: boolean;
 }
 
 export interface Certificate {
@@ -215,6 +225,8 @@ export interface RequestDetailView {
   needItem: NeedItem;
   donorName: string;
   volunteerName?: string;
+  /** Flow 9: claim expires (returns to the feed) if pickup is not confirmed by then. */
+  pickupDeadline?: string;
   /** Revealed strictly to the donor or to the assigned volunteer while status is accepted or picked_up. */
   donorAddressPrivate?: string;
   donorLat?: number;

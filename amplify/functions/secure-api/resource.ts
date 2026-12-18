@@ -1,4 +1,4 @@
-import { defineFunction } from '@aws-amplify/backend';
+import { defineFunction, secret } from '@aws-amplify/backend';
 
 /**
  * Every privileged write goes through this resolver so the same rules as the
@@ -12,4 +12,10 @@ export const secureApi = defineFunction({
   timeoutSeconds: 15,
   memoryMB: 512,
   resourceGroupName: 'data',
+  environment: {
+    // Derives the 6-digit custody codes. Set with: npx ampx sandbox secret set CUSTODY_SECRET
+    CUSTODY_SECRET: secret('CUSTODY_SECRET'),
+    // Makes getCustodySecret() refuse to fall back to the public dev secret.
+    NODE_ENV: 'production',
+  },
 });

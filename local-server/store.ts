@@ -8,6 +8,7 @@ import {
   DEMO_ORGANISATIONS,
   DEMO_USERS,
   DEMO_VOLUNTEERS,
+  buildDemoSessionData,
 } from '../shared/seedData';
 import type {
   Booking,
@@ -64,18 +65,19 @@ export function createInitialSeedState(): DatabaseState {
     passwords[user.id] = demoPasswordHash;
   }
 
+  const sessionData = buildDemoSessionData();
   return {
     users: structuredClone(DEMO_USERS),
     passwords,
     volunteerProfiles: structuredClone(DEMO_VOLUNTEERS),
     organisations: structuredClone(DEMO_ORGANISATIONS),
-    volunteerApprovals: [],
+    volunteerApprovals: sessionData.volunteerApprovals,
     needs: structuredClone(DEMO_NEEDS),
     needItems: structuredClone(DEMO_NEED_ITEMS),
     listings: structuredClone(DEMO_LISTINGS),
     requests: [],
-    sessions: [],
-    bookings: [],
+    sessions: sessionData.sessions,
+    bookings: sessionData.bookings,
     certificates: [],
     messages: [],
     media: [],

@@ -1,0 +1,101 @@
+# Testing SevaSetu locally
+
+**Short answer: you do not need AWS to test any feature.** Every flow (1–9) runs on your laptop. Each AWS service has a local stand-in that enforces the same rules and returns the same data shapes:
+
+| On AWS | Locally | Same rules? |
+|---|---|---|
+| Cognito sign-in + groups | Signed tokens + the **View as demo person** switcher | Yes: admin can't be self-assigned, roles are checked on the server |
+| AppSync + DynamoDB | Express API + `local-server/.data/db.json` | Yes: atomic reserve, claim and seat booking via a store lock (DynamoDB conditional writes on AWS) |
+| S3 private bucket + presigned URLs | `local-server/.data/media` + 15-minute HMAC-signed URLs | Yes |
+| Rekognition + Bedrock (Nova Lite) | Deterministic simulator (`shared/aiSimulator.ts`) | Same strict JSON contracts and fallbacks |
+| AppSync subscriptions (chat) | Server-Sent Events | Yes: participant-only |
+| EventBridge Scheduler (pickup timeout) | A sweep every 30 s (`PICKUP_TIMEOUT_MINUTES`) | Same condition: still accepted, still held by the same volunteer |
+| Amazon Location (routes, map) | Straight-line nearest-neighbour + schematic map | Same stop order |
+
+You can also mix in **real** AWS services without deploying anything, if you have AWS CLI credentials:
+
+```bash
+LOCAL_USE_AWS_AI=true        # real Rekognition + Bedrock for photos, need kits and matching
+LOCAL_USE_AWS_ROUTES=true    # real road distance/time from Amazon Location v2
+VITE_LOCATION_API_KEY=...    # real map tiles on the volunteer route
+```
+
+What only a real AWS deployment can prove is listed at the end.
+
+## Start
+
+```bash
+npm install
+npm run dev        # API on http://localhost:8787, app on http://localhost:5173
+npm test           # 54 automated tests across all phases
+```
+
+Demo password for every demo account: `DemoPass123!`. The quickest way to switch is **View as demo person** (header on desktop, **Menu** on phones). To start from a clean slate: sign in as **Local Admin** → Admin → **Reset demo data**.
+
+To see a pickup time out quickly, start the API with `PICKUP_TIMEOUT_MINUTES=1`.
+
+## Test script by account
+
+Tick each line. Run it once at desktop width and once on a phone (or the browser's 375px device mode).
+
+### Admin: Local Admin (Demo)
+- [ ] Admin tab is visible (it is hidden for everyone else).
+- [ ] Deccan Care Collective shows **Waiting for review**. **Approve** it, or **Reject** with a reason.
+- [ ] **Remove** a listing; it disappears from Donate and Matches.
+- [ ] **Reset demo data** restores 3 organisations, 6 needs, 8 listings, 4 volunteers.
+- [ ] Sign-up can't create an admin (Account page has no admin role).
+
+### Pending organisation: Priya Menon (Deccan Staff)
+- [ ] Organisation page shows **Posting is locked**; you can't propose items, post needs or post sessions.
+- [ ] After the admin approves Deccan, the lock is gone.
+
+### Approved organisation: Lakshmi Devi (Sneha Staff)
+- [ ] **Post a need**: type "School kits for 15 children" → **Propose items** → edit a quantity → **Publish need**. It appears under Your needs with a progress bar.
+- [ ] Try "cash support for 20 children": refused (no money, food or medicine).
+- [ ] Change a **Wanted** quantity and **Save**; setting it below what's pledged is refused.
+- [ ] **Find items for this** on a need item → Matches → **Reserve for this need**. The progress bar's pledged count goes up.
+- [ ] **Volunteer sessions**: **Post a session** for a future date. The past "Art and craft afternoon" shows Rohit; **Confirm hours**.
+- [ ] **Volunteers for your sessions**: approve Fatima Begum.
+- [ ] When a volunteer has picked up an item: open it under **Items on their way** and read the **delivery code** to them.
+
+### Donor: Ananya Rao
+- [ ] **List an item** → choose a photo (any JPEG/PNG/WebP) → type "4 unused winter sweaters" → **Check photo and draft details**: the fields fill in and are marked **AI drafted**.
+- [ ] Choose **Send a volunteer** or **I'll drop it off** → **Publish listing**.
+- [ ] Safety refusals (rename a photo before choosing it): `selfie.jpg` (child), `aadhaar.jpg` (ID document), `weapon.jpg` (unsafe). Each is refused and never stored.
+- [ ] `ai-fail.jpg` → the AI fails and the form opens empty for manual entry.
+- [ ] **Which homes need these?** shows homes ranked with one-line reasons.
+- [ ] Once a home reserves your item and a volunteer claims it: the handoff page shows your **pickup code**, and chat works.
+
+### Delivery volunteer: Meera Nair
+- [ ] **Pickups near you** lists only pickups that fit her area and time. Tick **Show all** to see the rest.
+- [ ] **Claim this pickup** opens the handoff page with the donor's **exact address** (visible only to her).
+- [ ] The page warns **Confirm the pickup by …**. A wrong code shows "4 attempts left"; five wrong codes lock it.
+- [ ] Enter the donor's pickup code → **Picked up**; enter the home's delivery code → **Delivered**. The need's progress bar and the Impact page both update; her hours go up by 1.
+- [ ] Claim two pickups: **Your pooled run** shows collect-then-deliver order, distance, time and a map.
+- [ ] Two volunteers clicking **Claim** on the same pickup at once: exactly one wins; the other sees "Another volunteer claimed this pickup".
+
+### Time volunteer: Rohit Sharma
+- [ ] **Sessions at homes**: booked at Sneha's reading circle (**Cancel booking** frees the place); **Ask to volunteer here** at Asha shows **Waiting for … to approve you**.
+- [ ] Once a home confirms hours: **Your certificate** → **Create certificate** downloads a PDF with a QR code.
+- [ ] Scan the QR (or open `/verify/<number>`): shows only name, hours and date. A made-up number shows **Not found**.
+
+### Donor + volunteer: Karthik Reddy
+- [ ] Has both Donate and Volunteer features. Approved at Asha, so he can book Asha's sessions straight away.
+
+### Anyone, signed out
+- [ ] Donate, Needs and Impact are readable; the volunteer roster asks you to sign in.
+- [ ] Impact: **Live activity only** hides the seeded demo numbers.
+
+## What only a real AWS deployment proves
+
+These are coded, and typechecked against the real Amplify types, but can't run locally:
+
+- Cognito sign-up with email confirmation, and group changes taking effect after token refresh.
+- AppSync authorization rules on the models (clients read-only; writes only through the Lambdas).
+- DynamoDB transactions and conditional writes under real concurrency.
+- S3 uploads from the browser, moderation tags, and object deletion on refusal.
+- EventBridge one-shot schedules firing the pickup-timeout Lambda.
+- IAM least-privilege policies (Bedrock, Rekognition, Location, Scheduler, S3, Cognito).
+- Amplify Hosting, custom domain and HTTPS.
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for how to get there.

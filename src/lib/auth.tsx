@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Organisation, User, VolunteerProfile } from '../../shared/types';
-import { api, getStoredToken, setStoredToken } from './api';
+import { ApiError, api, getStoredToken, setStoredToken } from './api';
 
 interface AuthContextValue {
   user: User | null;
@@ -21,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [organisations, setOrganisations] = useState<Organisation[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const retriesRef = useRef(0);
   const refreshMe = useCallback(async () => {
     const token = getStoredToken();
     if (!token) {
@@ -32,14 +33,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const data = await api.me();
+      retriesRef.current = 0;
       setUser(data.user);
       setVolunteerProfile(data.volunteerProfile ?? null);
       setOrganisations(data.organisations ?? []);
-    } catch {
-      setStoredToken(null);
-      setUser(null);
-      setVolunteerProfile(null);
-      setOrganisations([]);
+    } catch (err) {
+      // Only an invalid or expired session signs you out. A network blip or a server restart
+      // keeps the session and tries again shortly.
+      if (err instanceof ApiError && err.status === 401) {
+        setStoredToken(null);
+        setUser(null);
+        setVolunteerProfile(null);
+        setOrganisations([]);
+      } else if (retriesRef.current < 5) {
+        retriesRef.current += 1;
+        setTimeout(() => void refreshMe(), 1500 * retriesRef.current);
+        return;
+      }
     } finally {
       setLoading(false);
     }

@@ -20,6 +20,8 @@ import {
   signAuthToken,
 } from './auth';
 import { registerChatRoutes } from './routes/chat';
+import { type Phase9Options, registerPhase9Routes } from './routes/certificatesAndRoutes';
+import { registerSessionRoutes } from './routes/sessions';
 import { type MatchingOptions, registerMatchingRoutes } from './routes/matching';
 import { type RequestRouteOptions, registerRequestRoutes } from './routes/requests';
 import { registerCustodyRoutes } from './routes/custody';
@@ -28,7 +30,7 @@ import { registerListingRoutes } from './routes/listings';
 import { registerNeedRoutes } from './routes/needs';
 import { type LocalStore, hashPassword, verifyPassword } from './store';
 
-export interface LocalAppOptions extends MatchingOptions, RequestRouteOptions {
+export interface LocalAppOptions extends MatchingOptions, RequestRouteOptions, Phase9Options {
   enableDemoSwitch?: boolean;
   /** AI/moderation provider. Defaults to the offline simulator. */
   ai?: AiProvider;
@@ -349,6 +351,8 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
   registerCustodyRoutes(app, store);
   registerChatRoutes(app, store);
   registerImpactRoutes(app, store);
+  registerSessionRoutes(app, store);
+  registerPhase9Routes(app, store, options);
 
   // Signed-in users see the roster; free slots and skills only go to orgs, admins and the volunteer themself.
   app.get('/api/volunteers', requireAuth, (req: AuthenticatedRequest, res) => {

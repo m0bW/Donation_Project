@@ -2,7 +2,10 @@ import type { ListingAiDraft, NeedKitProposal } from '../../shared/ai';
 import type { AllowedCategory, ItemCondition, SelfAssignableRole, VolunteerHelpType } from '../../shared/constants';
 import type { ImpactSummary } from '../../shared/impact';
 import type { ModerationReason } from '../../shared/safety';
+import type { PlannedRoute } from '../../shared/routing';
 import type {
+  Booking,
+  Certificate,
   CustodyCodesResponse,
   Message,
   Need,
@@ -10,7 +13,9 @@ import type {
   Organisation,
   PublicListing,
   RequestDetailView,
+  Session,
   User,
+  VolunteerApproval,
   VolunteerProfile,
 } from '../../shared/types';
 import type {
@@ -153,6 +158,29 @@ export interface ReserveListingResponse {
   needItem: NeedItem;
 }
 
+// --- Flow 9 -----------------------------------------------------------------------------
+export interface SessionView extends Session {
+  orgName: string;
+  orgArea: string;
+  seatsLeft: number;
+  started: boolean;
+  myBooking: Booking | null;
+  myApprovalStatus: 'pending' | 'approved' | 'rejected' | null;
+}
+export interface ApprovalView extends VolunteerApproval {
+  orgName?: string;
+  volunteerName?: string;
+  volunteerArea?: string;
+  volunteerSkills: string[];
+  volunteerHours: number;
+}
+export interface PooledRouteResponse {
+  requestCount: number;
+  pooled: boolean;
+  start: { lat: number; lng: number };
+  route: PlannedRoute;
+}
+
 export const api = {
   health: () => apiRequest<{ ok: boolean; mode: string; region: string }>('/api/health'),
 
@@ -252,6 +280,25 @@ export const api = {
 
   updateNeedItem: (id: string, payload: { title?: string; quantityWanted?: number }) =>
     apiRequest<{ needItem: NeedItem }>(`/api/need-items/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  listSessions: (scope?: 'mine') => apiRequest<{ sessions: SessionView[] }>(`/api/sessions${scope ? '?scope=mine' : ''}`),
+  createSession: (payload: { orgId: string; title: string; description?: string; skills: string[]; startsAt: string; hours: number; seats: number }) =>
+    apiRequest<{ session: SessionView }>('/api/sessions', { method: 'POST', body: JSON.stringify(payload) }),
+  requestApproval: (orgId: string) =>
+    apiRequest<{ approval: VolunteerApproval }>(`/api/organisations/${encodeURIComponent(orgId)}/approvals`, { method: 'POST' }),
+  listApprovals: () => apiRequest<{ approvals: ApprovalView[] }>('/api/approvals'),
+  reviewApproval: (id: string, status: 'approved' | 'rejected') =>
+    apiRequest<{ approval: VolunteerApproval }>(`/api/approvals/${encodeURIComponent(id)}/review`, { method: 'POST', body: JSON.stringify({ status }) }),
+  bookSession: (id: string) => apiRequest<{ booking: Booking }>(`/api/sessions/${id}/book`, { method: 'POST' }),
+  cancelBooking: (id: string) => apiRequest<{ booking: Booking }>(`/api/bookings/${id}/cancel`, { method: 'POST' }),
+  sessionBookings: (id: string) => apiRequest<{ bookings: (Booking & { volunteerName: string })[] }>(`/api/sessions/${id}/bookings`),
+  confirmBooking: (id: string, payload: { attended: boolean; hours?: number }) =>
+    apiRequest<{ booking: Booking }>(`/api/bookings/${id}/confirm`, { method: 'POST', body: JSON.stringify(payload) }),
+  issueCertificate: () => apiRequest<{ certificate: Certificate }>('/api/certificates', { method: 'POST' }),
+  myCertificates: () => apiRequest<{ certificates: Certificate[] }>('/api/certificates/mine'),
+  verifyCertificate: (id: string) =>
+    apiRequest<{ volunteerName: string; hours: number; issuedAt: string }>(`/api/verify/${encodeURIComponent(id)}`),
+  pooledRoute: () => apiRequest<PooledRouteResponse>('/api/routes/pooled'),
 
   listVolunteers: () => apiRequest<{ volunteers: VolunteerPublicSummary[] }>('/api/volunteers'),
 

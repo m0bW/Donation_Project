@@ -14,6 +14,8 @@ import type { LocalStore } from '../store';
 export interface RequestRouteOptions {
   /** Test hook: widen the race window inside the store lock to prove conditional writes. */
   atomicDelayMs?: number;
+  /** Flow 9: minutes between claim and confirmed pickup (default PICKUP_TIMEOUT_MINUTES or 180). */
+  pickupTimeoutMinutes?: number;
 }
 
 /**
@@ -149,6 +151,7 @@ export function registerRequestRoutes(app: Express, store: LocalStore, options: 
         actor: req.currentUser!,
         requestId: String(req.params.id),
         artificialDelayMs: options.atomicDelayMs,
+        pickupTimeoutMinutes: options.pickupTimeoutMinutes,
       });
       res.json(detail);
     } catch (err) {

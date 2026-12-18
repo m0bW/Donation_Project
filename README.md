@@ -12,6 +12,9 @@ A mobile-first web application for India (demo seed in **Hyderabad**) connecting
 - [48-Hour Hackathon Roadmap (Flows 1–8, SHOULD, STRETCH)](docs/ROADMAP.md)
 - [Phase 1 Implementation Plan](docs/PHASE_1_IMPLEMENTATION_PLAN.md)
 - [Phases 2 & 3: AI Photo Listing, Moderation, Need Kits](docs/PHASE_2_3_IMPLEMENTATION.md)
+- [Testing every feature locally (no AWS needed)](docs/LOCAL_TESTING.md)
+- [Deployment plan (AWS, ap-south-1)](docs/DEPLOYMENT.md)
+- [Design system](docs/DESIGN.md)
 
 ---
 
@@ -35,7 +38,7 @@ A mobile-first web application for India (demo seed in **Hyderabad**) connecting
 npm install          # use install, not `npm ci` (see note below)
 cp .env.example .env # optional; defaults work
 npm run dev          # API on :8787 + web on :5173
-npm test             # vitest: auth, approval gate, moderation, AI fallbacks, need kits
+npm test             # vitest: 54 tests across Flows 1-9 plus a cross-phase journey
 npm run typecheck    # app + amplify/
 npm run build
 ```

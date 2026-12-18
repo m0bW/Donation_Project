@@ -10,6 +10,7 @@ import { NeedsPage } from './pages/NeedsPage';
 import { NewListingPage } from './pages/NewListingPage';
 import { OrgDashboard } from './pages/OrgDashboard';
 import { RequestDetailPage } from './pages/RequestDetailPage';
+import { VerifyPage } from './pages/VerifyPage';
 import { VolunteerHome } from './pages/VolunteerHome';
 
 export function App() {
@@ -29,6 +30,7 @@ export function App() {
             <Route path="/matches" element={<MatchesPage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/auth" element={<AuthPage />} />
+            <Route path="/verify/:id" element={<VerifyPage />} />
             <Route path="*" element={<Navigate to="/donor" replace />} />
           </Routes>
         </Layout>
