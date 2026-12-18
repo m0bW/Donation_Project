@@ -58,7 +58,7 @@ export function Guide({ onClose }: { onClose: () => void }) {
   const choices = [
     { label: t('guide.asDonor'), Icon: PackageOpen, path: user ? '/donor/new' : '/auth?mode=signup&role=donor' },
     { label: t('guide.asVolunteer'), Icon: HandHeart, path: user ? '/volunteer' : '/auth?mode=signup&role=volunteer' },
-    { label: t('guide.asOrg'), Icon: Building2, path: user ? '/org' : '/auth?mode=signup&role=organisation' },
+    { label: t('guide.asOrg'), Icon: Building2, path: '/register-home' },
   ];
 
   return (

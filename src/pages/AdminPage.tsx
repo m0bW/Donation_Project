@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { RotateCcw } from 'lucide-react';
+import { FileText, RotateCcw, ShieldCheck } from 'lucide-react';
 import { PeopleTab, ReportsTab, StuckTab } from '../components/AdminTools';
-import type { Organisation, PublicListing } from '../../shared/types';
+import type { PublicListing } from '../../shared/types';
 import { ListingCard } from '../components/cards';
-import { Badge, Button, EmptyState, Notice, PageHeader, Panel, cx, inputClass } from '../components/ui';
+import { Badge, Button, CheckRow, EmptyState, Notice, PageHeader, Panel, cx, inputClass } from '../components/ui';
 
 const TABS = [
   ['orgs', 'Organisations'],
@@ -14,20 +14,37 @@ const TABS = [
   ['items', 'Items'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
-import { api } from '../lib/api';
+import { api, type AdminOrganisation } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
 const ORDER = { pending: 0, rejected: 1, approved: 2 } as const;
 
-function OrgRow({ org, onReview }: { org: Organisation; onReview: (id: string, status: 'approved' | 'rejected', reason?: string) => Promise<void> }) {
+const REG_LABEL: Record<string, string> = {
+  cci: 'Child Care Institution (JJ Act)',
+  trust: 'Public charitable trust',
+  society: 'Registered society',
+  section8: 'Section 8 company',
+};
+const CHECKS = [
+  ['certificateChecked', 'Certificate matches the name and address above'],
+  ['registrationChecked', 'Registration number checked (for example on the state CCI list or NGO Darpan)'],
+  ['phoneChecked', 'Called the phone number and spoke to staff at the home'],
+] as const;
+type CheckKey = (typeof CHECKS)[number][0];
+export type OrgReview = { status: 'approved' | 'rejected'; reason?: string; checks?: Record<CheckKey, boolean>; note?: string };
+
+function OrgRow({ org, onReview }: { org: AdminOrganisation; onReview: (id: string, review: OrgReview) => Promise<void> }) {
   const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [checks, setChecks] = useState<Record<CheckKey, boolean>>({ certificateChecked: false, registrationChecked: false, phoneChecked: false });
+  const allChecked = CHECKS.every(([k]) => checks[k]);
 
   const act = async (status: 'approved' | 'rejected') => {
     setBusy(true);
     try {
-      await onReview(org.id, status, status === 'rejected' ? reason || undefined : undefined);
+      await onReview(org.id, status === 'approved' ? { status, checks, note: note || undefined } : { status, reason: reason || undefined });
       setRejecting(false);
     } finally {
       setBusy(false);
@@ -35,21 +52,71 @@ function OrgRow({ org, onReview }: { org: Organisation; onReview: (id: string, s
   };
 
   return (
-    <li className="py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="type-heading text-lg">{org.name}</h3>
-            <Badge tone={org.status === 'approved' ? 'neem' : org.status === 'pending' ? 'haldi' : 'manjistha'}>{org.status === 'approved' ? 'Approved' : org.status === 'pending' ? 'Waiting for review' : 'Rejected'}</Badge>
-            {org.isDemo && <Badge>Demo</Badge>}
+    <li className="py-5 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="type-heading text-lg">{org.name}</h3>
+        <Badge tone={org.status === 'approved' ? 'neem' : org.status === 'pending' ? 'haldi' : 'manjistha'}>
+          {org.status === 'approved' ? 'Approved' : org.status === 'pending' ? 'Waiting for review' : 'Rejected'}
+        </Badge>
+        {org.isDemo && <Badge>Demo</Badge>}
+      </div>
+      <p className="mt-1 text-sm text-ink-500">
+        {org.area}: {org.address}
+      </p>
+      {org.description && <p className="mt-1 text-sm text-ink-700">{org.description}</p>}
+      <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
+        <dt className="text-ink-500">Registered as</dt>
+        <dd>{org.registrationType ? REG_LABEL[org.registrationType] : <span className="text-manjistha-700">Not given</span>}</dd>
+        <dt className="text-ink-500">Registration number</dt>
+        <dd className="font-semibold tabular-nums">{org.registrationNumber ?? '—'}</dd>
+        {org.darpanId && (
+          <>
+            <dt className="text-ink-500">NGO Darpan ID</dt>
+            <dd className="tabular-nums">{org.darpanId}</dd>
+          </>
+        )}
+        <dt className="text-ink-500">Phone</dt>
+        <dd>{org.contactPhone ? <a className="font-semibold text-neel-700 underline underline-offset-4" href={`tel:${org.contactPhone.replace(/\s/g, '')}`}>{org.contactPhone}</a> : '—'}</dd>
+        <dt className="text-ink-500">Certificate</dt>
+        <dd>
+          {org.certificateUrl ? (
+            <a className="inline-flex items-center gap-1.5 font-semibold text-neel-700 underline underline-offset-4" href={org.certificateUrl} target="_blank" rel="noreferrer">
+              <FileText className="h-4 w-4" aria-hidden /> Open certificate
+            </a>
+          ) : org.isDemo ? (
+            <span className="text-ink-500">Sample home, no file</span>
+          ) : (
+            <span className="text-manjistha-700">Not uploaded</span>
+          )}
+        </dd>
+      </dl>
+      {org.verification && (
+        <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-neem-700">
+          <ShieldCheck className="h-4 w-4" aria-hidden /> Certificate, registration and phone checked on {new Date(org.verification.checkedAt).toLocaleDateString('en-IN')}
+          {org.verification.note ? `. ${org.verification.note}` : ''}
+        </p>
+      )}
+      {org.rejectionReason && <p className="mt-2 text-sm text-manjistha-700">Reason: {org.rejectionReason}</p>}
+
+      {org.status !== 'approved' && !rejecting && (
+        <div className="mt-4 rounded-[var(--radius-control)] bg-wash-100 p-4">
+          <p className="text-sm font-semibold text-ink-800">Before approving, check all three</p>
+          <div className="mt-2 space-y-1">
+            {CHECKS.map(([k, label]) => (
+              <CheckRow key={k} checked={checks[k]} onChange={(v) => setChecks((c) => ({ ...c, [k]: v }))}>
+                {label}
+              </CheckRow>
+            ))}
           </div>
-          <p className="mt-1 text-sm text-ink-500">{org.area}: {org.address}</p>
-          {org.description && <p className="mt-1 text-sm text-ink-700">{org.description}</p>}
-          {org.rejectionReason && <p className="mt-1 text-sm text-manjistha-700">Reason: {org.rejectionReason}</p>}
-        </div>
-        {org.status !== 'approved' && !rejecting && (
-          <div className="flex shrink-0 gap-2">
-            <Button variant="approve" size="sm" onClick={() => act('approved')} loading={busy}>
+          <input
+            aria-label={`Note about checking ${org.name} (optional)`}
+            className={cx(inputClass, 'mt-3')}
+            placeholder="Note for the record (optional), e.g. spoke to the warden"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="approve" size="sm" onClick={() => act('approved')} loading={busy} disabled={!allChecked}>
               Approve
             </Button>
             {org.status === 'pending' && (
@@ -58,8 +125,8 @@ function OrgRow({ org, onReview }: { org: Organisation; onReview: (id: string, s
               </Button>
             )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {rejecting && (
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <input
@@ -84,7 +151,7 @@ function OrgRow({ org, onReview }: { org: Organisation; onReview: (id: string, s
 export function AdminPage() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
-  const [orgs, setOrgs] = useState<Organisation[]>([]);
+  const [orgs, setOrgs] = useState<AdminOrganisation[]>([]);
   const [listings, setListings] = useState<PublicListing[]>([]);
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
@@ -174,8 +241,11 @@ export function AdminPage() {
                 <OrgRow
                   key={o.id}
                   org={o}
-                  onReview={(id, status, reason) =>
-                    run(() => api.reviewOrganisation(id, { status, rejectionReason: reason }), `${o.name} ${status}.`)
+                  onReview={(id, r) =>
+                    run(
+                      () => api.reviewOrganisation(id, { status: r.status, rejectionReason: r.reason, note: r.note, ...r.checks }),
+                      `${o.name} ${r.status}.`,
+                    )
                   }
                 />
               ))}

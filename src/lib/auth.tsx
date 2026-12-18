@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Organisation, User, VolunteerProfile } from '../../shared/types';
+import type { Organisation, TrustSummary, User, VolunteerProfile } from '../../shared/types';
 import { ApiError, api, getStoredToken, setStoredToken } from './api';
 
 interface AuthContextValue {
   user: User | null;
   volunteerProfile: VolunteerProfile | null;
   organisations: Organisation[];
+  /** How far this person is verified: email, ID seen by a home, track record. */
+  trust: TrustSummary | null;
   loading: boolean;
   refreshMe: () => Promise<void>;
   setSession: (token: string, user: User, volunteerProfile?: VolunteerProfile, organisations?: Organisation[]) => void;
@@ -19,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [volunteerProfile, setVolunteerProfile] = useState<VolunteerProfile | null>(null);
   const [organisations, setOrganisations] = useState<Organisation[]>([]);
+  const [trust, setTrust] = useState<TrustSummary | null>(null);
   const [loading, setLoading] = useState(true);
 
   const retriesRef = useRef(0);
@@ -37,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(data.user);
       setVolunteerProfile(data.volunteerProfile ?? null);
       setOrganisations(data.organisations ?? []);
+      setTrust(data.trust ?? null);
     } catch (err) {
       // Only an invalid or expired session signs you out. A network blip or a server restart
       // keeps the session and tries again shortly.
@@ -65,8 +69,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(nextUser);
       setVolunteerProfile(nextVol ?? null);
       setOrganisations(nextOrgs ?? []);
+      setTrust(null);
+      void refreshMe(); // pick up trust and anything else the response didn't carry
     },
-    [],
+    [refreshMe],
   );
 
   const switchDemoUser = useCallback(async (userId: string) => {
@@ -75,7 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
     setVolunteerProfile(res.volunteerProfile ?? null);
     setOrganisations(res.organisations ?? []);
-  }, []);
+    await refreshMe();
+  }, [refreshMe]);
 
   const logout = useCallback(() => {
     setStoredToken(null);
@@ -90,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         volunteerProfile,
         organisations,
+        trust,
         loading,
         refreshMe,
         setSession,

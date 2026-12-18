@@ -1,0 +1,110 @@
+# What to test after deploying to AWS
+
+Use this on the deployed site from [DEPLOYMENT.md](DEPLOYMENT.md), Path A, with `SEVASETU_DEMO_MODE=true` and fresh sample data (Admin, **Reset demo data**). Test on a laptop and on a phone. Every sample account uses the password in `shared/seedData.ts`; the quickest way in is the **View as a demo person** menu in the header.
+
+Sections 1 to 9 test the product. Section 10 proves the AWS services are really being called, which is what the judges look for.
+
+## 1. First visit, signed out
+
+- [ ] `https://<your-address>/` shows the landing page: the hero with three ways in, the most urgent need, the numbers strip, the **Warm the dorms before Sankranti** band with a live count of blankets and sweaters, how one item reaches a child, live needs, what you can give, the trust points and the section for homes.
+- [ ] The page is HTTPS with a valid padlock. No sideways scrolling on a phone.
+- [ ] **Needs**, **Give** and **Impact** open without signing in. The volunteer roster asks you to sign in.
+- [ ] Each need card from a checked home shows **Verified home**. Hovering it shows the date SevaSetu checked it.
+- [ ] Language picker: English, తెలుగు, हिन्दी. Headings in Telugu and Hindi don't collide. The choice survives a reload.
+- [ ] In a private window, the three-step guide opens once. **How it works** in the footer reopens it.
+- [ ] An unknown address such as `/nothing-here` returns to the landing page.
+
+## 2. Trust: email, homes and volunteers
+
+- [ ] **Sign up as a donor** with a new email. You land on **Check your email**; in demo mode the code is shown on screen. Before entering it, a yellow banner on every page says to confirm the email, and **Publish listing** is refused.
+- [ ] A wrong code is refused. After five wrong codes the form locks; **Send a new code** gives a fresh one that works.
+- [ ] After confirming, **You** (account page), **Your trust checks** shows **Email confirmed**.
+- [ ] **Register a home** (`/register-home`, signed out): fill in the home, pick how it is registered, the registration number, a phone number and upload a certificate (PDF or photo, up to 5 MB). Submit, enter the email code, and the home shows **Waiting for admin approval**.
+- [ ] Uploading a file renamed to `.pdf` that is not really a PDF is refused.
+- [ ] **Admin**, Organisations: the new home shows its registration type and number, a phone link and **Open certificate** (the file opens). **Approve** stays disabled until all three boxes are ticked: certificate, registration number, phone. After approving, the row shows what was checked and when.
+- [ ] The public needs page never shows a home's phone number or certificate.
+- [ ] **New delivery volunteer** (sign up with Volunteer, deliveries): the Volunteer page shows **ID not checked yet** with a list of homes. **Claim this pickup** is refused with the reason. **Ask to check my ID** at a home shows **Waiting for your visit**.
+- [ ] As that home's staff (Organisation page, **Volunteers asking to join**): **Approve** stays disabled until **I saw their original photo ID** is ticked. The Home screen task says **Check ID and approve** and has no one-tap approve.
+- [ ] Back as the volunteer: **Your trust checks** shows **ID checked by** the home, and a pickup can now be claimed. A second claim is refused until the first is delivered (one at a time for new volunteers). Meera Nair, who has confirmed hours, can hold two.
+
+## 3. Donor (Ananya Rao)
+
+- [ ] **Give**: the headline names the home and item most short right now, with its progress bar.
+- [ ] **List an item**: choose a photo, type a short description, **Check photo and draft details**. The fields fill in and are marked **AI drafted**.
+- [ ] Photo safety: a photo of a child's face, an ID card or a weapon is refused and never stored. A clean photo of clothes or books passes.
+- [ ] Choose **Send a volunteer** or **I'll drop it off**, then **Publish listing**.
+- [ ] **Which homes need these?** ranks homes with a one-line reason each.
+- [ ] **I can give this** on a need opens the give form with the home named. The home sees the offer and can accept or decline.
+- [ ] **Your items**: edit or withdraw an item that no home has reserved yet.
+
+## 4. Home staff (Lakshmi Devi, Sneha Balala Nilayam)
+
+- [ ] **Post a need**: type "School kits for 15 children", **Propose items**, change a quantity, **Publish need**.
+- [ ] "Cash support for 20 children" is refused: items only, never money, cooked food or medicine.
+- [ ] Lower a **Wanted** quantity below what is promised: refused.
+- [ ] **Find items for this**, then **Reserve for this need**: the promised count goes up.
+- [ ] Accept and decline offers from donors.
+- [ ] **Close** a need early and **Reopen** it.
+- [ ] **Post a session** for a future date. On the past session, **Confirm hours** for Rohit.
+- [ ] When an item is on its way: open it under **Items on their way** and read out the delivery code.
+
+## 5. Pending home (Priya Menon, Deccan Care Collective)
+
+- [ ] Organisation page shows **Posting is locked**. Needs and sessions can't be posted.
+- [ ] After the admin approves it (with all three checks), the lock is gone.
+
+## 6. Delivery volunteer (Meera Nair)
+
+- [ ] **Pickups near you** shows only pickups in her area and free times. **Show all** shows the rest.
+- [ ] **Claim this pickup** reveals the donor's exact address to her only, and shows **Confirm the pickup by** a time.
+- [ ] Wrong pickup code: "4 attempts left". Five wrong codes lock it; the home or admin can reset it.
+- [ ] Donor's pickup code: **Picked up**. Home's delivery code: **Delivered**. The need's progress bar, Impact page and her hours all update.
+- [ ] With two pickups: **Your pooled run** shows collect-then-deliver order, distance, time and a map.
+- [ ] Two phones press **Claim** on the same pickup at the same moment: exactly one wins.
+- [ ] Hand a pickup back: it returns to the feed.
+- [ ] Leave a claimed pickup unconfirmed past the deadline (set `PICKUP_TIMEOUT_MINUTES=2` and restart to test): it returns to the feed and everyone is told.
+
+## 7. Time volunteer (Rohit Sharma)
+
+- [ ] **Sessions at homes**: book a place, cancel it, and the place is freed.
+- [ ] **Ask to volunteer here** at another home shows **Waiting for … to approve you**.
+- [ ] After a home confirms hours: **Create certificate** downloads a PDF with a QR code.
+- [ ] Scan the QR with a phone: `/verify/<number>` shows only name, hours and date, signed out. A made-up number shows **Not found**.
+
+## 8. Everyday features (any account)
+
+- [ ] **Home** lists the next steps for every role you hold. Its buttons (Reserve, Confirm hours, Decline) work in place.
+- [ ] **Bell**: reserving, claiming, picking up, delivering, chat messages, approvals, offers and a home asking to join each notify the right people. **Mark all read** clears the count.
+- [ ] **Chat** on a delivery page between donor, volunteer and home.
+- [ ] **Search** on Give and Needs by words, category, area and urgency. The filters stay in the address bar, so the link can be shared.
+- [ ] **Cancel** a delivery as donor or home.
+- [ ] **Account**: change name, area and pickup address. Change password: other signed-in devices are signed out.
+- [ ] **Forgot your password?**: in demo mode the reset link shows on screen.
+- [ ] **Report a problem** on a need, item or delivery: it reaches the admin under **Reports**.
+
+## 9. Admin (Local Admin)
+
+- [ ] The **Admin** tab is visible only to the admin.
+- [ ] Organisations: approve with all three checks, or reject with a reason the home sees.
+- [ ] Reports: **Remove** takes the item down and tells the reporter.
+- [ ] People: search accounts and **suspend** one. They are signed out at once and every action is refused.
+- [ ] Stuck deliveries: locked or overdue deliveries, with **Reset code** and **Cancel**.
+- [ ] Items: **Remove** a listing; it disappears from Give and Matches.
+- [ ] **Reset demo data** restores the sample homes, needs, items and volunteers.
+- [ ] Nobody can give themselves the admin role.
+
+## 10. Proof that AWS is doing the work
+
+Run these on the server (`journalctl -u sevasetu -f`) or in the AWS console while you test.
+
+- [ ] Start-up log says `ai=bedrock`, not `ai=local-simulator`.
+- [ ] **Amazon Rekognition**: uploading a listing photo makes three calls (moderation labels, faces, text). Check CloudWatch metrics for Rekognition in ap-south-1, or the Rekognition usage in Billing the next day.
+- [ ] **Amazon Bedrock (Nova Lite)**: the item draft, the need kit ("School kits for 15 children") and **Which homes need these?** reasons come back in natural wording. Bedrock console, **Model invocation metrics**, shows calls to Nova Lite.
+- [ ] **Amazon Location Service**: **Your pooled run** shows real road distance and drive time (not straight-line estimates); with `VITE_LOCATION_API_KEY` set, the map uses Amazon Location tiles.
+- [ ] **Cedar (AWS open source)**: every refusal in section 2 comes from `shared/policies/sevasetu.cedar`. The API response includes the policy id, for example `"rule": "id-not-checked"` (browser developer tools, Network tab).
+- [ ] **EC2 and IAM**: the instance has no access keys on disk; `aws sts get-caller-identity` on it shows the `sevasetu-app` role.
+- [ ] Turn off Bedrock model access for a minute: listing still works with a manual form (the app falls back instead of breaking).
+
+## Not covered by Path A
+
+These need Path B (Amplify) and are tested by its Stage 2 list in DEPLOYMENT.md: Cognito sign-up emails, DynamoDB conditional writes, the EventBridge pickup timer, S3 photo tagging and real-time chat over AppSync.

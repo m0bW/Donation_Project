@@ -25,6 +25,8 @@ export interface User {
   passwordChangedAt?: string;
   /** Set by an admin: the account can't sign in or act. */
   suspended?: boolean;
+  /** Set when the person enters the 6-digit code sent to their email. */
+  emailVerifiedAt?: string;
 }
 
 export type PublicUserView = Omit<User, 'addressPrivate' | 'lat' | 'lng'>;
@@ -53,8 +55,47 @@ export interface Organisation {
   reviewedBy?: string;
   reviewedAt?: string;
   rejectionReason?: string;
+  /** Legal registration, checked by an admin before approval. */
+  registrationType?: OrgRegistrationType;
+  registrationNumber?: string;
+  /** NGO Darpan unique ID (NITI Aayog), when the home has one. */
+  darpanId?: string;
+  contactPhone?: string;
+  /** Private media key of the uploaded registration certificate (admin and owner only). */
+  certificateKey?: string;
+  verification?: OrgVerification;
   isDemo?: boolean;
   createdAt: string;
+}
+
+export type OrgRegistrationType = 'cci' | 'trust' | 'society' | 'section8';
+
+/** What the admin actually checked before approving a home. All three are required. */
+export interface OrgVerification {
+  certificateChecked: boolean;
+  registrationChecked: boolean;
+  phoneChecked: boolean;
+  note?: string;
+  checkedBy: string;
+  checkedAt: string;
+}
+
+/** What other people can see about how far a person has been verified. */
+export interface TrustSummary {
+  emailVerified: boolean;
+  /** Names of homes whose staff saw this volunteer's photo ID in person. */
+  idCheckedBy: string[];
+  completedDeliveries: number;
+  /** Volunteer hours confirmed by homes (sessions and deliveries). */
+  confirmedHours: number;
+  activePickups: number;
+}
+
+export interface EmailVerification {
+  userId: string;
+  codeHash: string;
+  expiresAt: string;
+  attempts: number;
 }
 
 export interface VolunteerApproval {
@@ -62,6 +103,9 @@ export interface VolunteerApproval {
   orgId: string;
   userId: string;
   status: ApprovalStatus;
+  /** Staff confirmed they saw the volunteer's original photo ID in person and the name matched. */
+  idChecked?: boolean;
+  idCheckedBy?: string;
   reviewedAt?: string;
   createdAt?: string;
   isDemo?: boolean;
@@ -265,7 +309,8 @@ export type NotificationKind =
   | 'approval_requested'
   | 'approval_reviewed'
   | 'hours_confirmed'
-  | 'report_resolved';
+  | 'report_resolved'
+  | 'org_submitted';
 
 export interface AppNotification {
   id: string;

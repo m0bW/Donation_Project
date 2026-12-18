@@ -60,8 +60,22 @@ const schema = a
         reviewedAt: a.string(),
         rejectionReason: a.string(),
         isDemo: a.boolean(),
+        // Trust: legal registration (public) and what the admin checked before approving.
+        registrationType: a.enum(['cci', 'trust', 'society', 'section8']),
+        registrationNumber: a.string(),
+        darpanId: a.string(),
+        verification: a.json(),
       })
       .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read'])]),
+
+    // Contact phone and certificate location: admins only, never readable by other users.
+    OrganisationPrivate: a
+      .model({
+        orgId: a.id().required(),
+        contactPhone: a.string().required(),
+        certificateKey: a.string().required(),
+      })
+      .authorization((allow) => [allow.groups(['admin'])]),
 
     VolunteerApproval: a
       .model({
@@ -70,6 +84,8 @@ const schema = a
         userId: a.id().required(),
         status: a.enum(['pending', 'approved', 'rejected']),
         reviewedAt: a.string(),
+        idChecked: a.boolean(),
+        idCheckedBy: a.string(),
       })
       .authorization((allow) => [allow.groups(['admin']), allow.owner().to(['read'])]),
 
@@ -248,6 +264,11 @@ const schema = a
         description: a.string().required(),
         area: a.string().required(),
         address: a.string().required(),
+        registrationType: a.string().required(),
+        registrationNumber: a.string().required(),
+        darpanId: a.string(),
+        contactPhone: a.string().required(),
+        certificateKey: a.string().required(),
         adultStaffConfirmed: a.boolean().required(),
       })
       .returns(a.json())
@@ -256,7 +277,15 @@ const schema = a
 
     reviewOrganisation: a
       .mutation()
-      .arguments({ orgId: a.id().required(), status: a.string().required(), rejectionReason: a.string() })
+      .arguments({
+        orgId: a.id().required(),
+        status: a.string().required(),
+        rejectionReason: a.string(),
+        certificateChecked: a.boolean(),
+        registrationChecked: a.boolean(),
+        phoneChecked: a.boolean(),
+        note: a.string(),
+      })
       .returns(a.json())
       .authorization((allow) => [allow.group('admin')])
       .handler(a.handler.function(secureApi)),
@@ -464,7 +493,7 @@ const schema = a
 
     reviewVolunteerApproval: a
       .mutation()
-      .arguments({ id: a.id().required(), status: a.string().required() })
+      .arguments({ id: a.id().required(), status: a.string().required(), idSeen: a.boolean() })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),

@@ -9,7 +9,7 @@ import {
 } from '../../shared/constants';
 import type { DeliveryFeedItem } from '../../shared/requests';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
-import { CertificatePanel, PooledRouteSection, SessionsSection } from '../components/VolunteerPhase9';
+import { CertificatePanel, IdCheckPanel, PooledRouteSection, SessionsSection } from '../components/VolunteerPhase9';
 import { slotLabel } from '../components/cards';
 import {
   Badge,
@@ -284,7 +284,7 @@ export function VolunteerHome() {
           {isVolunteer && (
             <Section
               title={t('vol.pickups')}
-              description="Reserved by verified homes, waiting for an 18+ volunteer. Claiming reveals the donor's exact address to you only."
+              description="Reserved by verified homes, waiting for an ID-checked volunteer. Claiming reveals the donor's exact address to you only."
               actions={
                 <label className="flex items-center gap-2 text-[15px] text-ink-700">
                   <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="h-4 w-4 accent-neel-600" />
@@ -293,6 +293,11 @@ export function VolunteerHome() {
               }
             >
               {message && <Notice tone={message.tone} className="mb-4">{message.text}</Notice>}
+              {eligible && (
+                <div className="mb-5">
+                  <IdCheckPanel />
+                </div>
+              )}
               {!eligible && !loadingFeed ? (
                 <EmptyState title="Deliveries are off for your profile">
                   Your profile says you help with time only. Edit your profile to add pickups and deliveries.

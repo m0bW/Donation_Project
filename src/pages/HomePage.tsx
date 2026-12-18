@@ -97,7 +97,7 @@ export function HomePage() {
     if (user) void load();
   }, [user?.id, load]);
 
-  if (!authLoading && !user) return <Navigate to="/donor" replace />;
+  if (!authLoading && !user) return <Navigate to="/" replace />;
   if (!user) return <Spinner label="…" />;
 
   const roles = user.roles;

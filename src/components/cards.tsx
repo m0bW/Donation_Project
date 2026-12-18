@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { MapPin } from 'lucide-react';
+import { MapPin, ShieldCheck } from 'lucide-react';
 import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 import { ReportButton } from './chrome';
@@ -80,11 +80,14 @@ export function NeedCard({
   items,
   orgName,
   orgArea,
+  verifiedAt,
 }: {
   need: Need;
   items: NeedItem[];
   orgName?: string;
   orgArea?: string;
+  /** When SevaSetu finished checking the home's registration, certificate and phone. */
+  verifiedAt?: string;
 }) {
   const t = useT();
   const { user } = useAuth();
@@ -105,6 +108,15 @@ export function NeedCard({
         <p className="mt-1 text-[15px] text-ink-500">
           <span className="font-semibold text-neel-600">{orgName}</span>
           {orgArea && <>, {orgArea}</>}
+          {verifiedAt && (
+            <span
+              className="ml-2 inline-flex translate-y-[2px] items-center gap-1 text-sm font-semibold text-neem-700"
+              title={t('trust.verifiedHomeDetail', { date: new Date(verifiedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) })}
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden />
+              {t('trust.verifiedHome')}
+            </span>
+          )}
         </p>
       )}
       <ul className="mt-5 space-y-5">

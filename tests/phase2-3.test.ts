@@ -5,6 +5,7 @@ import { createMemoryStore, type LocalStore } from '../local-server/store';
 import { listingAiDraftSchema, needKitProposalSchema, parseStrictAiJson } from '../shared/ai';
 import { ALLOWED_CATEGORIES } from '../shared/constants';
 import { checkImageUpload, evaluateModeration, findGovernmentId } from '../shared/safety';
+import { HOME_REGISTRATION, uploadCertificate } from './trustHelpers';
 
 let baseUrl = '';
 let store: LocalStore;
@@ -340,6 +341,8 @@ describe('Gap fixes', () => {
         description: 'Another home we would like to register.',
         area: 'Madhapur',
         address: 'Lane 9, Madhapur, Hyderabad',
+        ...HOME_REGISTRATION,
+        certificateKey: await uploadCertificate(baseUrl, org),
         adultStaffConfirmed: true,
       }),
     });

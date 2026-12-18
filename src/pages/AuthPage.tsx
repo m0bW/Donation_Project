@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, HandHeart, PackageOpen, ShieldCheck } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Building2, CircleDashed, HandHeart, PackageOpen, ShieldCheck } from 'lucide-react';
 import {
   HYDERABAD_AREA_NAMES,
   SELF_ASSIGNABLE_ROLES,
@@ -11,6 +11,7 @@ import {
 } from '../../shared/constants';
 import { Badge, Button, CheckRow, Field, Notice, PageHeader, Panel, TextLink, ToggleChip, cx, inputClass } from '../components/ui';
 import { useT } from '../i18n';
+import { rememberDevCode } from './VerifyEmailPage';
 import { setStoredToken } from '../lib/api';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -112,8 +113,50 @@ function DetailsPanel() {
   );
 }
 
+/** Each trust check this person has passed, and how to do the ones they haven't. */
+function TrustChecks() {
+  const t = useT();
+  const { user, volunteerProfile, trust } = useAuth();
+  if (!user) return null;
+  const delivers = volunteerProfile?.helpTypes.some((h) => h === 'delivery' || h === 'both');
+  const rows: { done: boolean; text: string; href?: string }[] = [
+    { done: Boolean(user.emailVerifiedAt), text: user.emailVerifiedAt ? t('trust.emailVerified') : t('trust.needEmail'), href: '/verify-email?next=/auth' },
+    { done: true, text: 'You confirmed you are 18 or older.' },
+  ];
+  if (user.roles.includes('volunteer') && delivers) {
+    const by = trust?.idCheckedBy ?? [];
+    rows.push({ done: by.length > 0, text: by.length ? t('trust.idChecked', { homes: by.join(', ') }) : t('trust.needId'), href: '/volunteer' });
+  }
+  if (trust && trust.completedDeliveries > 0) rows.push({ done: true, text: t('trust.deliveries', { n: trust.completedDeliveries }) });
+  if (volunteerProfile && volunteerProfile.hours > 0) rows.push({ done: true, text: t('trust.hours', { n: volunteerProfile.hours }) });
+  rows.push({ done: true, text: 'Your exact address is never shown publicly.' });
+
+  return (
+    <Panel tone="quiet" title={t('trust.panelTitle')} description={t('trust.panelBody')}>
+      <ul className="space-y-2.5 text-[15px] text-ink-700">
+        {rows.map((r) => (
+          <li key={r.text} className="flex gap-2.5">
+            {r.done ? (
+              <ShieldCheck className="mt-0.5 h-[18px] w-[18px] shrink-0 text-neem-600" aria-hidden />
+            ) : (
+              <CircleDashed className="mt-0.5 h-[18px] w-[18px] shrink-0 text-haldi-800" aria-hidden />
+            )}
+            {r.done || !r.href ? (
+              <span>{r.text}</span>
+            ) : (
+              <Link to={r.href} className="font-semibold text-neel-700 underline underline-offset-4">
+                {r.text}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 function AccountView() {
-  const { user, volunteerProfile, refreshMe } = useAuth();
+  const { user, refreshMe } = useAuth();
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [busyRole, setBusyRole] = useState<string | null>(null);
   if (!user) return null;
@@ -184,24 +227,7 @@ function AccountView() {
 
         <DetailsPanel />
 
-        <Panel tone="quiet" title="Safety">
-          <ul className="space-y-2 text-sm text-ink-700">
-            <li className="flex gap-2">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neem-600" aria-hidden />
-              You confirmed you are 18 or older.
-            </li>
-            {volunteerProfile && (
-              <li className="flex gap-2">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neem-600" aria-hidden />
-                Volunteer profile active, {volunteerProfile.hours} confirmed hours.
-              </li>
-            )}
-            <li className="flex gap-2">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neem-600" aria-hidden />
-              Your exact address is never shown publicly.
-            </li>
-          </ul>
-        </Panel>
+        <TrustChecks />
       </div>
     </>
   );
@@ -259,7 +285,9 @@ export function AuthPage() {
         volunteerSkills: isVol ? skills.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
       });
       setSession(res.token, res.user, res.volunteerProfile);
-      navigate(params.get('next') ? nextPath : roles.includes('organisation') ? '/org' : '/home');
+      rememberDevCode(res.devVerificationCode);
+      const after = params.get('next') ? nextPath : roles.includes('organisation') ? '/register-home' : '/home';
+      navigate(`/verify-email?next=${encodeURIComponent(after)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
@@ -380,6 +408,12 @@ export function AuthPage() {
                   })}
                 </div>
               </fieldset>
+
+              {roles.includes('organisation') && (
+                <Notice tone="info">
+                  {t('auth.orgNote')} <TextLink to="/register-home">{t('reg.title')}</TextLink>
+                </Notice>
+              )}
 
               {roles.includes('volunteer') && (
                 <Panel tone="quiet" className="!p-4">

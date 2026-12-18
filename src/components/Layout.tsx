@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Building2,
@@ -43,7 +43,7 @@ function useNav(): { primary: NavItem[]; secondary: NavItem[] } {
         { to: '/donor', label: 'nav.give', icon: PackageOpen },
         { to: '/needs', label: 'nav.needs', icon: HeartHandshake },
         { to: '/volunteer', label: 'nav.volunteer', icon: HandHeart },
-        { to: '/org', label: 'nav.organisation', icon: Building2 },
+        { to: '/register-home', label: 'nav.forHomes', icon: Building2 },
       ],
       secondary: [{ to: '/impact', label: 'nav.impact', icon: BarChart3 }],
     };
@@ -64,7 +64,7 @@ function useNav(): { primary: NavItem[]; secondary: NavItem[] } {
 function Wordmark() {
   const { user } = useAuth();
   return (
-    <Link to={user ? '/home' : '/donor'} className="flex items-center gap-2.5" aria-label="SevaSetu home">
+    <Link to={user ? '/home' : '/'} className="flex items-center gap-2.5" aria-label="SevaSetu home">
       <svg viewBox="0 0 14 14" className="h-7 w-7 shrink-0" shapeRendering="crispEdges" aria-hidden>
         <g fill="#b23a2e">
           <rect x="5" y="0" width="4" height="2" />
@@ -132,6 +132,7 @@ function PersonaSelect({ onDone }: { onDone?: () => void }) {
 
 function AccountButton() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const t = useT();
   if (!user) {
     return (
@@ -146,7 +147,13 @@ function AccountButton() {
         <span className="type-heading flex h-8 w-8 items-center justify-center rounded-full bg-haldi-500 text-[15px] text-ink-950">{user.name.charAt(0)}</span>
         <span className="hidden max-w-[10rem] truncate text-[15px] font-medium text-white 2xl:block">{user.name}</span>
       </Link>
-      <button type="button" onClick={logout} title={t('nav.signOut')} aria-label={t('nav.signOut')} className="rounded-[var(--radius-control)] p-2 text-neel-100 hover:bg-white/10 hover:text-white">
+      <button
+        type="button"
+        onClick={() => {
+          logout();
+          navigate('/');
+        }}
+        title={t('nav.signOut')} aria-label={t('nav.signOut')} className="rounded-[var(--radius-control)] p-2 text-neel-100 hover:bg-white/10 hover:text-white">
         <LogOut className="h-4 w-4" />
       </button>
     </div>
@@ -165,7 +172,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   // Item 7: first visit shows the guide once (not on the auth or verify pages).
   useEffect(() => {
-    if (!loading && !user && !guideSeen() && !/^\/(auth|verify|reset-password|forgot-password)/.test(location.pathname)) setGuideOpen(true);
+    if (!loading && !user && !guideSeen() && location.pathname !== '/' && !/^\/(auth|verify|reset-password|forgot-password|register-home)/.test(location.pathname)) setGuideOpen(true);
   }, [loading, user, location.pathname]);
 
   useEffect(() => setMenuOpen(false), [location.pathname]);
@@ -249,9 +256,29 @@ export function Layout({ children }: { children: ReactNode }) {
           )}
         </div>
         <div className="ikat-band" aria-hidden />
+        {user && !user.emailVerifiedAt && !location.pathname.startsWith('/verify-email') && location.pathname !== '/register-home' && (
+          <div className="bg-haldi-100 text-ink-900">
+            <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-[15px] sm:px-6 lg:px-8">
+              <span>{t('verify.banner')}</span>
+              <Link to={`/verify-email?next=${encodeURIComponent(location.pathname)}`} className="font-semibold text-neel-700 underline underline-offset-4">
+                {t('verify.bannerCta')}
+              </Link>
+            </div>
+          </div>
+        )}
       </header>
 
-      <main className="mx-auto w-full max-w-[1200px] px-4 pt-8 pb-28 sm:px-6 lg:px-8 lg:pt-12 lg:pb-20">{children}</main>
+      <main
+        className={cx(
+          'w-full',
+          // The signed-out landing page runs colour edge to edge and manages its own width.
+          location.pathname === '/' && !user
+            ? 'pb-24 lg:pb-0'
+            : 'mx-auto max-w-[1200px] px-4 pt-8 pb-28 sm:px-6 lg:px-8 lg:pt-12 lg:pb-20',
+        )}
+      >
+        {children}
+      </main>
 
       <footer className="mx-auto hidden max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-2 border-t border-wash-300 px-8 py-6 text-sm text-ink-500 lg:flex">
         <span>{t('footer.rules')}</span>

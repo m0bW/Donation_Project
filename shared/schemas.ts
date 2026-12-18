@@ -85,14 +85,47 @@ export const createOrganisationSchema = z.object({
   description: z.string().trim().min(10, 'Add a brief description of your work').max(400),
   area: areaSchema,
   address: z.string().trim().min(6, 'Street address is required for verified deliveries').max(220),
+  registrationType: z.enum(['cci', 'trust', 'society', 'section8'], {
+    errorMap: () => ({ message: 'Choose how the home is registered.' }),
+  }),
+  registrationNumber: z.string().trim().min(4, 'Enter the registration number from your certificate.').max(60),
+  darpanId: z
+    .string()
+    .trim()
+    .max(30)
+    .optional()
+    .transform((v) => v || undefined),
+  contactPhone: z
+    .string()
+    .trim()
+    .regex(/^(\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/, 'Enter a 10-digit Indian mobile number our team can call.'),
+  certificateKey: z
+    .string()
+    .regex(/^certificates\/[A-Za-z0-9:-]+\/[A-Za-z0-9-]+\.(jpg|png|webp|pdf)$/, 'Upload a photo or PDF of your registration certificate.'),
   adultStaffConfirmed: z.literal(true, {
     errorMap: () => ({ message: 'Only adult staff members may register an organisation.' }),
   }),
 });
 
+export const verifyEmailSchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from the email.'),
+});
+
+export const certificateUploadSchema = z.object({
+  fileName: z.string().trim().min(1).max(120),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], {
+    errorMap: () => ({ message: 'Upload a JPG, PNG, WebP or PDF file.' }),
+  }),
+  dataBase64: z.string().min(16).max(8_000_000),
+});
+
 export const reviewOrganisationSchema = z.object({
   status: z.enum(['approved', 'rejected']),
   rejectionReason: z.string().trim().max(240).optional(),
+  certificateChecked: z.boolean().optional(),
+  registrationChecked: z.boolean().optional(),
+  phoneChecked: z.boolean().optional(),
+  note: z.string().trim().max(400).optional(),
 });
 
 export const createNeedSchema = z.object({
@@ -237,6 +270,8 @@ export const createSessionSchema = z.object({
 
 export const reviewVolunteerApprovalSchema = z.object({
   status: z.enum(['approved', 'rejected']),
+  /** Staff saw the volunteer's original government photo ID in person and the name matched. */
+  idSeen: z.boolean().optional(),
 });
 
 export const confirmBookingSchema = z.object({

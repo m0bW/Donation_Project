@@ -86,7 +86,10 @@ describe('Phase 9 — sessions, approvals, bookings and confirmed hours', () => 
     expect(mine.volunteerName).toBe('Rohit Sharma');
     const other = await as('demo-org-owner-1');
     expect((await api(`/api/approvals/${encodeURIComponent(mine.id)}/review`, { method: 'POST', token: other, body: JSON.stringify({ status: 'approved' }) })).status).toBe(403);
-    expect((await api(`/api/approvals/${encodeURIComponent(mine.id)}/review`, { method: 'POST', token: org, body: JSON.stringify({ status: 'approved' }) })).status).toBe(200);
+    // Cedar: approving vouches for the person, so staff must confirm they saw the photo ID.
+    const noId = await api(`/api/approvals/${encodeURIComponent(mine.id)}/review`, { method: 'POST', token: org, body: JSON.stringify({ status: 'approved' }) });
+    expect(noId.status).toBe(403);
+    expect((await api(`/api/approvals/${encodeURIComponent(mine.id)}/review`, { method: 'POST', token: org, body: JSON.stringify({ status: 'approved', idSeen: true }) })).status).toBe(200);
 
     // Karthik is already approved at Asha (seed). Race Rohit and Karthik for the single seat.
     const karthik = await as('demo-donor-vol-1');
@@ -104,11 +107,13 @@ describe('Phase 9 — sessions, approvals, bookings and confirmed hours', () => 
     expect(store.getState().sessions.find((s) => s.id === sessionId)!.seatsBooked).toBe(0);
   });
 
-  it('delivery-only volunteers are told to add "time" before joining sessions', async () => {
+  it('delivery-only volunteers can ask a home to check their ID, but must add "time" to book sessions', async () => {
     const meera = await as('demo-vol-2');
     const res = await api('/api/organisations/demo-org-1/approvals', { method: 'POST', token: meera });
-    expect(res.status).toBe(403);
-    expect(res.body.error).toMatch(/Time at a home/);
+    expect(res.status).toBe(201);
+    const book = await api('/api/sessions/demo-session-1/book', { method: 'POST', token: meera });
+    expect(book.status).toBe(403);
+    expect(book.body.error).toMatch(/Time at a home/);
   });
 
   it('the home confirms attendance after the session and the hours reach the volunteer', async () => {

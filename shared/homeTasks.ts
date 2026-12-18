@@ -181,10 +181,17 @@ function orgTasks(state: HomeTaskSource, me: User): HomeTask[] {
   // Volunteers asking to join
   for (const a of state.volunteerApprovals.filter((x) => x.orgId === org.id && x.status === 'pending')) {
     const vol = state.users.find((u) => u.id === a.userId);
-    tasks.push({ id: `o-approval-${a.id}`, role: 'organisation', priority: ACTION, title: `${vol?.name ?? 'A volunteer'} wants to help at your sessions`, detail: vol ? `${vol.area}` : undefined, actions: [
-      { label: 'Approve', method: 'POST', path: `/api/approvals/${encodeURIComponent(a.id)}/review`, body: { status: 'approved' }, tone: 'primary' },
-      { label: 'Decline', method: 'POST', path: `/api/approvals/${encodeURIComponent(a.id)}/review`, body: { status: 'rejected' }, tone: 'secondary' },
-    ] });
+    // No one-tap approve: approving vouches for the person, so staff confirm the ID check on the organisation page.
+    tasks.push({
+      id: `o-approval-${a.id}`,
+      role: 'organisation',
+      priority: ACTION,
+      title: `${vol?.name ?? 'A volunteer'} wants to volunteer with you`,
+      detail: `${vol ? `${vol.area}. ` : ''}Approve after you have seen their photo ID in person.`,
+      href: '/org#volunteers',
+      hrefLabel: 'Check ID and approve',
+      actions: [{ label: 'Decline', method: 'POST', path: `/api/approvals/${encodeURIComponent(a.id)}/review`, body: { status: 'rejected' }, tone: 'secondary' }],
+    });
   }
   // Sessions that finished but nobody confirmed who came
   for (const s of state.sessions.filter((x) => x.orgId === org.id && new Date(x.startsAt).getTime() < Date.now())) {
@@ -231,8 +238,44 @@ function adminTasks(state: HomeTaskSource): HomeTask[] {
 }
 
 /** Item 1: one "what to do next" list for whoever is signed in, across every role they hold. */
+/** Trust steps that unlock everything else, shown first. */
+function trustTasks(state: HomeTaskSource, me: User): HomeTask[] {
+  const tasks: HomeTask[] = [];
+  const role = me.roles.find((r) => r !== 'admin') ?? 'donor';
+  if (!me.emailVerifiedAt) {
+    tasks.push({
+      id: 'trust-email',
+      role,
+      priority: 0,
+      tone: 'urgent',
+      title: 'Confirm your email to get started',
+      detail: `Enter the 6-digit code we sent to ${me.email}. Until then you can look around but not give, collect or post.`,
+      href: '/verify-email',
+      hrefLabel: 'Enter code',
+    });
+  }
+  const idChecked = state.volunteerApprovals.some((a) => a.userId === me.id && a.status === 'approved' && a.idChecked);
+  const vp = state.volunteerProfiles.find((v) => v.userId === me.id);
+  if (me.roles.includes('volunteer') && !idChecked && vp?.helpTypes.some((h) => h === 'delivery' || h === 'both')) {
+    const waiting = state.volunteerApprovals.some((a) => a.userId === me.id && a.status === 'pending');
+    tasks.push({
+      id: 'trust-id',
+      role: 'volunteer',
+      priority: 1,
+      title: waiting ? 'Visit the home to finish your ID check' : 'Get your ID checked before your first pickup',
+      detail: waiting
+        ? 'Take your original photo ID (Aadhaar, PAN, driving licence, voter ID or passport). Staff will approve you once they have seen it.'
+        : 'Pickups mean visiting donors at home, so a partner home must see your photo ID in person first. Ask a home near you.',
+      href: '/volunteer#sessions',
+      hrefLabel: waiting ? 'See your request' : 'Choose a home',
+    });
+  }
+  return tasks;
+}
+
 export function buildHomeTasks(state: HomeTaskSource, me: User): HomeTask[] {
   const tasks = [
+    ...trustTasks(state, me),
     ...(me.roles.includes('admin') ? adminTasks(state) : []),
     ...(me.roles.includes('organisation') ? orgTasks(state, me) : []),
     ...(me.roles.includes('volunteer') ? volunteerTasks(state, me) : []),
