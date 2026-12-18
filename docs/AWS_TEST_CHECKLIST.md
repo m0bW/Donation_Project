@@ -42,6 +42,8 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 ## 4. Home staff (Lakshmi Devi, Sneha Balala Nilayam)
 
 - [ ] **Post a need**: type "School kits for 15 children", **Propose items**, change a quantity, **Publish need**.
+- [ ] **Speak the need**: pick **తెలుగు** or **हिन्दी**, press **Speak the need**, say what the children need, press **Stop**. The words fill the sentence (on AWS after about 10–30 seconds); **Propose items** turns them into English items.
+- [ ] Publish a need with urgency **High**: the page says how many nearby volunteers were alerted.
 - [ ] "Cash support for 20 children" is refused: items only, never money, cooked food or medicine.
 - [ ] Lower a **Wanted** quantity below what is promised: refused.
 - [ ] **Find items for this**, then **Reserve for this need**: the promised count goes up.
@@ -64,6 +66,7 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 - [ ] With two pickups: **Your pooled run** shows collect-then-deliver order, distance, time and a map.
 - [ ] Two phones press **Claim** on the same pickup at the same moment: exactly one wins.
 - [ ] Hand a pickup back: it returns to the feed.
+- [ ] **Edit profile**, tick **Email me when a home near me posts an urgent need**, save. When Asha Vidya Foundation (Secunderabad, near her) posts a **High** need, she gets a bell notification and, with SES set up, an email.
 - [ ] Leave a claimed pickup unconfirmed past the deadline (set `PICKUP_TIMEOUT_MINUTES` to `2` on the `secure-api` Lambda to test, see DEPLOYMENT.md Part 6): it returns to the feed and everyone is told.
 
 ## 7. Time volunteer (Rohit Sharma)
@@ -118,6 +121,8 @@ Check these in the AWS console (region ap-south-1) while you test.
 - [ ] **Amazon S3**: listing photos that passed have the tag `capeofcare-moderation=passed`; refused photos are gone from the bucket.
 - [ ] **EventBridge Scheduler**: claiming a pickup creates a `pickup-...` schedule; delivering or handing it back removes it.
 - [ ] **Amazon Rekognition**: uploading a listing photo makes three calls (moderation labels, faces, text). Check CloudWatch metrics for Rekognition in ap-south-1, or the Rekognition usage in Billing the next day.
+- [ ] **Amazon Transcribe**: speaking a need creates a job under **Transcription jobs** that disappears once the words appear (the clip and transcript are deleted from S3 too).
+- [ ] **Amazon SES**: with a sender set (DEPLOYMENT.md 2.6), an urgent need emails opted-in volunteers; **SES → Account dashboard** shows the sends.
 - [ ] **Amazon Bedrock (Nova Lite)**: the item draft, the need kit ("School kits for 15 children") and **Which homes need these?** reasons come back in natural wording. Bedrock console, **Model invocation metrics**, shows calls to Nova Lite.
 - [ ] **Amazon Location Service**: **Your pooled run** shows real road distance and drive time (not straight-line estimates); with `VITE_LOCATION_API_KEY` set, the map uses Amazon Location tiles.
 - [ ] **Amazon Location trackers and geofences**: **Trackers → capeofcare-trips → Devices** shows positions for the request id during a delivery; **Geofence collections → capeofcare-stops** has its `.pickup` and `.drop` fences until it ends.

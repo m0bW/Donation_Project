@@ -60,6 +60,7 @@ export function registerRequestRoutes(app: Express, store: LocalStore, options: 
         skills: [...new Set(data.skills)],
         hours: 0,
         adultConfirmed18Plus: true,
+        urgentEmailAlerts: data.urgentEmailAlerts ?? false,
         isDemo: user.isDemo,
       };
       state.volunteerProfiles.push(profile);
@@ -68,6 +69,7 @@ export function registerRequestRoutes(app: Express, store: LocalStore, options: 
       profile.freeSlots = [...new Set(data.freeSlots)];
       profile.skills = [...new Set(data.skills)];
       profile.adultConfirmed18Plus = true;
+      if (data.urgentEmailAlerts !== undefined) profile.urgentEmailAlerts = data.urgentEmailAlerts;
     }
 
     store.save();

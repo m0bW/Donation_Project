@@ -19,7 +19,7 @@ AWS resource creation is gated behind explicit user approval and an **AWS Budget
 | **Phase 7 (Flow 7)** | Real-Time Chat & Address Privacy | Participant-only chat (AppSync sub / local SSE), donor exact address hidden until volunteer acceptance, cross-user authz tests | ✅ Done (merged & integrated) |
 | **Phase 8 (Flow 8)** | Impact Page | Live impact dashboard: items delivered, needs completed, volunteer hours, category/locality breakdown | ✅ Done (merged & integrated) |
 | **Phase 9 (SHOULD)** | Pooled Routes, Sessions, Timeouts, PDF QR Certs | Location v2 `geo-routes` + MapLibre map, volunteer sessions + org approval + hour confirmation, EventBridge Scheduler timeout reassignment, PDF QR certificate + `/verify/:id` | ✅ Done (local + Lambda code; AWS not yet deployed) |
-| **Phase 10 (STRETCH + AWS Deploy)** | Voice, Urgent Alerts, Full AWS Deploy & Demo | Transcribe (`te-IN`, `hi-IN`, `en-IN`), SES urgent alerts, `ampx sandbox`/Amplify Hosting deploy in `ap-south-1`, `README.md` teardown & 3-min demo script | Next: see docs/DEPLOYMENT.md |
+| **Phase 10 (STRETCH + AWS Deploy)** | Voice, Urgent Alerts, Full AWS Deploy & Demo | Transcribe (`te-IN`, `hi-IN`, `en-IN`), SES urgent alerts, `ampx sandbox`/Amplify Hosting deploy in `ap-south-1`, `README.md` teardown & 3-min demo script | 🟡 Voice posting and urgent alerts done (local + Lambda code); AWS deploy ready to run (docs/DEPLOYMENT.md); README demo script still to do |
 
 ---
 
@@ -91,8 +91,8 @@ Added after a review found the app hard for first-time users:
 - **Admin tools:** user list with suspend, reports queue, stuck deliveries.
 
 ### Phase 10 — STRETCH & AWS Deployment
-- **Voice Need Posting:** Record audio → private S3 → Amazon Transcribe (`te-IN`, `hi-IN`, `en-IN`) → Bedrock Converse extracts `NeedItem` proposals.
-- **Urgent-Need Email Alerts:** Amazon SES notifies matching nearby volunteers when a `high`-urgency need is published.
+- **Voice Need Posting:** ✅ Record audio → private S3 → Amazon Transcribe (`te-IN`, `hi-IN`, `en-IN`) → Bedrock Converse extracts `NeedItem` proposals.
+- **Urgent-Need Email Alerts:** ✅ Amazon SES notifies matching nearby volunteers when a `high`-urgency need is published.
 - **AWS Deployment (`ap-south-1`):**
   1. Confirm AWS Budgets alert is active.
   2. Configure AWS CLI credentials + Bedrock Nova Lite access in `ap-south-1`.

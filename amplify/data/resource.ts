@@ -37,6 +37,7 @@ const schema = a
         skills: a.string().array().required(),
         hours: a.float().required(),
         adultConfirmed18Plus: a.boolean().required(),
+        urgentEmailAlerts: a.boolean(),
         isDemo: a.boolean(),
       })
       .authorization((allow) => [
@@ -438,6 +439,7 @@ const schema = a
         helpTypes: a.string().array().required(),
         freeSlots: a.string().array().required(),
         skills: a.string().array(),
+        urgentEmailAlerts: a.boolean(),
         adultConfirmed18Plus: a.boolean().required(),
       })
       .returns(a.json())
@@ -767,6 +769,22 @@ const schema = a
       .arguments({ requestId: a.id().required() })
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.custom({ entry: './onTripSignal.js' })),
+
+    // Phase 10: voice need posting. The browser uploads a clip to voice/<identity>/..., this starts an
+    // Amazon Transcribe job; the browser then polls getVoiceTranscription until the text is ready.
+    startVoiceTranscription: a
+      .mutation()
+      .arguments({ orgId: a.id().required(), audioKey: a.string().required(), language: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(aiAssist)),
+
+    getVoiceTranscription: a
+      .query()
+      .arguments({ jobId: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(aiAssist)),
 
     // Website views that match the local server's responses (amplify/functions/secure-api/views.ts).
     getMe: a

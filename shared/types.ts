@@ -40,6 +40,8 @@ export interface VolunteerProfile {
   skills: string[];
   hours: number;
   adultConfirmed18Plus: boolean;
+  /** Opted in to emails about urgent needs near them (Phase 10). In-app alerts need no opt-in. */
+  urgentEmailAlerts?: boolean;
   isDemo?: boolean;
 }
 
@@ -430,7 +432,8 @@ export type NotificationKind =
   | 'report_resolved'
   | 'org_submitted'
   | 'trip_update'
-  | 'trip_alert';
+  | 'trip_alert'
+  | 'urgent_need';
 
 export interface AppNotification {
   id: string;

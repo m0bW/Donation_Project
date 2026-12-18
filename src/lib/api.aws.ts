@@ -17,7 +17,7 @@ import {
   updatePassword,
 } from 'aws-amplify/auth';
 import { getUrl, uploadData } from 'aws-amplify/storage';
-import type { ListingAiDraft, NeedKitProposal } from '../../shared/ai';
+import { VOICE_MAX_BYTES, type ListingAiDraft, type NeedKitProposal } from '../../shared/ai';
 import type { SelfAssignableRole, VolunteerHelpType } from '../../shared/constants';
 import type { ModerationReason } from '../../shared/safety';
 import type {
@@ -283,6 +283,10 @@ function toBlob(dataBase64: string, mimeType: string): Blob {
 }
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
+/** Recording formats browsers produce (Chrome, Edge, Firefox: WebM or Ogg; Safari: MP4). */
+const AUDIO_EXT: Record<string, string> = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'mp4', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav' };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function newId(): string {
   return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -298,6 +302,24 @@ async function uploadOwn(folder: 'listings' | 'handoffs' | 'certificates', prefi
       path: ({ identityId }) => `${folder}/${identityId}/${prefix}${newId()}.${ext}`,
       data: blob,
       options: { contentType: mimeType },
+    }).result;
+    return result.path;
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+/** Upload a recording to voice/<identity id>/...; returns the S3 key. */
+async function uploadVoice(audio: Blob): Promise<string> {
+  const type = audio.type.split(';')[0].trim();
+  const ext = AUDIO_EXT[type];
+  if (!ext) throw new ApiError('This browser records in a format we cannot read. Type the need instead.', 400, {});
+  if (audio.size > VOICE_MAX_BYTES) throw new ApiError('The recording is too long. Keep it under a minute.', 400, {});
+  try {
+    const result = await uploadData({
+      path: ({ identityId }) => `voice/${identityId}/${newId()}.${ext}`,
+      data: audio,
+      options: { contentType: type },
     }).result;
     return result.path;
   } catch (err) {
@@ -603,6 +625,28 @@ export const awsApi: Api = {
   proposeNeedKit: async (payload) =>
     mutate<{ ok: true; proposal: NeedKitProposal; source: string }>('proposeNeedKit', { orgId: 'ID!', sentence: 'String!' }, payload),
 
+  transcribeNeedVoice: async ({ orgId, language, audio }) => {
+    const audioKey = await uploadVoice(audio);
+    const { jobId } = await mutate<{ jobId: string }>(
+      'startVoiceTranscription',
+      { orgId: 'ID!', audioKey: 'String!', language: 'String!' },
+      { orgId, audioKey, language },
+    );
+    // A short clip usually takes 10 to 30 seconds.
+    const deadline = Date.now() + 120_000;
+    while (Date.now() < deadline) {
+      await sleep(2500);
+      const res = await query<{ status: 'working' | 'done' | 'failed'; text?: string; message?: string }>(
+        'getVoiceTranscription',
+        { jobId: 'String!' },
+        { jobId },
+      );
+      if (res.status === 'done') return { text: res.text ?? '' };
+      if (res.status === 'failed') throw new ApiError(res.message ?? 'Could not write down the recording. Type the need instead.', 400, {});
+    }
+    throw new ApiError('Writing down the recording took too long. Type the need instead.', 400, {});
+  },
+
   updateNeedItem: async (id, payload) => ({
     needItem: await mutate<NeedItem>('updateNeedItemSecure', { id: 'ID!', title: 'String', quantityWanted: 'Int' }, { id, ...payload }),
   }),
@@ -812,7 +856,14 @@ export const awsApi: Api = {
   updateVolunteerProfile: async (payload) => {
     const res = await mutate<{ refreshTokens?: boolean }>(
       'updateVolunteerProfile',
-      { area: 'String!', helpTypes: '[String]!', freeSlots: '[String]!', skills: '[String]', adultConfirmed18Plus: 'Boolean!' },
+      {
+        area: 'String!',
+        helpTypes: '[String]!',
+        freeSlots: '[String]!',
+        skills: '[String]',
+        urgentEmailAlerts: 'Boolean',
+        adultConfirmed18Plus: 'Boolean!',
+      },
       payload,
     );
     if (res?.refreshTokens) await refreshTokens();

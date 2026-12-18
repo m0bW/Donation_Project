@@ -40,12 +40,14 @@ function toggleIn<T>(list: T[], v: T): T[] {
 
 /** Flow 5: 18+ enrolment with area, help type, free slots and skills. */
 function EnrolmentForm({ onSaved, onCancel }: { onSaved: () => Promise<void>; onCancel?: () => void }) {
+  const t = useT();
   const { user, volunteerProfile } = useAuth();
   const [area, setArea] = useState(user?.area ?? HYDERABAD_AREA_NAMES[0]);
   const [helpTypes, setHelpTypes] = useState<VolunteerHelpType[]>(volunteerProfile?.helpTypes ?? ['delivery']);
   const [freeSlots, setFreeSlots] = useState<string[]>(volunteerProfile?.freeSlots ?? ['sat_am']);
   const [skills, setSkills] = useState((volunteerProfile?.skills ?? []).join(', '));
   const [adult, setAdult] = useState(Boolean(volunteerProfile?.adultConfirmed18Plus));
+  const [urgentEmails, setUrgentEmails] = useState(Boolean(volunteerProfile?.urgentEmailAlerts));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -63,6 +65,7 @@ function EnrolmentForm({ onSaved, onCancel }: { onSaved: () => Promise<void>; on
         helpTypes,
         freeSlots,
         skills: skills.split(',').map((s) => s.trim()).filter(Boolean),
+        urgentEmailAlerts: urgentEmails,
         adultConfirmed18Plus: true,
       });
       await onSaved();
@@ -107,6 +110,9 @@ function EnrolmentForm({ onSaved, onCancel }: { onSaved: () => Promise<void>; on
           <Field label="Skills (optional)" htmlFor="vol-skills" hint="Comma separated, e.g. two-wheeler, teaching, Telugu.">
             <input id="vol-skills" className={inputClass} value={skills} onChange={(e) => setSkills(e.target.value)} />
           </Field>
+          <CheckRow checked={urgentEmails} onChange={setUrgentEmails}>
+            {t('vol.urgentEmails')}
+          </CheckRow>
           <CheckRow checked={adult} onChange={setAdult}>
             I confirm I am 18 or older. Partner homes check ID in person; never upload ID documents here.
           </CheckRow>

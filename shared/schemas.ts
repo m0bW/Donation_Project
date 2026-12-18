@@ -265,6 +265,7 @@ export const volunteerProfileSchema = z.object({
   helpTypes: z.array(z.enum(VOLUNTEER_HELP_TYPES)).min(1, 'Select at least one volunteer help type.'),
   freeSlots: z.array(z.string().trim().min(1)).min(1, 'Select at least one free time slot.'),
   skills: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+  urgentEmailAlerts: z.boolean().optional(),
   adultConfirmed18Plus: z.literal(true, {
     errorMap: () => ({ message: 'Volunteers must confirm they are 18 years or older.' }),
   }),

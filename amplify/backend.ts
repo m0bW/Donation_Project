@@ -132,6 +132,34 @@ aiLambda.addToRolePolicy(
   }),
 );
 
+// --- Phase 10 --------------------------------------------------------------------------------------
+// Voice need posting: ai-assist reads the clip, starts an Amazon Transcribe job that writes the text to
+// voice-transcripts/, reads it back, then deletes the clip, the text file and the job.
+aiLambda.addToRolePolicy(
+  new PolicyStatement({ actions: ['s3:GetObject', 's3:DeleteObject'], resources: [`${bucket.bucketArn}/voice/*`] }),
+);
+aiLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['s3:PutObject', 's3:GetObject', 's3:DeleteObject'],
+    resources: [`${bucket.bucketArn}/voice-transcripts/*`],
+  }),
+);
+aiLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['transcribe:StartTranscriptionJob', 'transcribe:GetTranscriptionJob', 'transcribe:DeleteTranscriptionJob'],
+    resources: ['*'],
+  }),
+);
+
+// Urgent-need emails through Amazon SES. Set ALERT_FROM_EMAIL (a verified SES identity) and
+// PUBLIC_SITE_URL in the shell before `ampx sandbox`, or as Amplify Hosting environment variables.
+// Without ALERT_FROM_EMAIL, volunteers still get the in-app alert; no email is sent.
+backend.secureApi.addEnvironment('ALERT_FROM_EMAIL', process.env.ALERT_FROM_EMAIL ?? '');
+backend.secureApi.addEnvironment('PUBLIC_SITE_URL', process.env.PUBLIC_SITE_URL ?? '');
+secureLambda.addToRolePolicy(
+  new PolicyStatement({ actions: ['ses:SendEmail'], resources: [`arn:aws:ses:*:${account}:identity/*`] }),
+);
+
 // --- Live delivery tracking (docs/LIVE_TRACKING_PLAN.md) -------------------------------------------
 // Tracker: one device per delivery (device id = request id). Distance-based filtering drops GPS jitter
 // under 30 m, which also keeps the cost down. Position history is kept for 30 days by Amazon Location.

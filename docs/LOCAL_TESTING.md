@@ -51,6 +51,8 @@ Tick each line. Run it once at desktop width and once on a phone (or the browser
 
 ### Approved organisation: Lakshmi Devi (Sneha Staff)
 - [ ] **Post a need**: type "School kits for 15 children" → **Propose items** → edit a quantity → **Publish need**. It appears under Your needs with a progress bar.
+- [ ] **Speak the need** (Chrome or Edge): pick **తెలుగు**, **हिन्दी** or English, press the button, say "20 మంది పిల్లలకు చలి దుప్పట్లు కావాలి" or "School kits for 15 children", press **Stop**. The words fill the sentence; **Propose items** gives English items. (Locally the browser writes the words; on AWS, Amazon Transcribe does.)
+- [ ] Publish a need with urgency **High** (the "Winter blankets for 20 kids" example is high): the page says "2 nearby volunteers were alerted". Karthik and Fatima get a bell notification; the API terminal prints the email Karthik would get, because he opted in. (After pulling this change, **Reset demo data** once so Karthik's opt-in is in your data.)
 - [ ] Try "cash support for 20 children": refused (no money, food or medicine).
 - [ ] Change a **Wanted** quantity and **Save**; setting it below what's pledged is refused.
 - [ ] **Find items for this** on a need item → Matches → **Reserve for this need**. The progress bar's pledged count goes up.
@@ -91,6 +93,7 @@ Tick each line. Run it once at desktop width and once on a phone (or the browser
 
 ### Donor + volunteer: Karthik Reddy
 - [ ] Has both Donate and Volunteer features. Approved at Asha, so he can book Asha's sessions straight away.
+- [ ] **Edit profile** shows **Email me when a home near me posts an urgent need** ticked. Untick it and save: the next urgent need still alerts him in the app, but no email is printed.
 
 ### Anyone, signed out
 - [ ] `/` shows the landing page: three ways in (give, volunteer, run a home), a live urgent need, stats, how it works, what you can give, and a section for homes. Signed in, `/` goes to your Home screen; signing out returns here.
@@ -132,6 +135,7 @@ These are coded, and typechecked against the real Amplify types, but can't run l
 - IAM least-privilege policies (Bedrock, Rekognition, Location, Scheduler, S3, Cognito).
 - Amplify Hosting, custom domain and HTTPS.
 - Password reset by email (Cognito sends the code) and suspension (Cognito disables the user).
-- Notification emails through SES (not built yet; in-app notifications work in both modes).
+- Amazon Transcribe for **Speak the need** (locally the browser's speech recognition stands in).
+- Urgent-need emails through SES (locally they are printed in the API terminal; in-app alerts work in both modes). Other notifications are in-app only.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for how to get there.
