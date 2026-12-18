@@ -51,6 +51,7 @@ export async function updateVolunteerProfileLambda(event: ResolverEvent, caller:
     freeSlots: [...new Set(data.freeSlots)],
     skills: [...new Set(data.skills)],
     adultConfirmed18Plus: true,
+    ...(data.urgentEmailAlerts !== undefined ? { urgentEmailAlerts: data.urgentEmailAlerts } : {}),
   };
   const existing = unwrap(await client.models.VolunteerProfile.get({ id: caller.sub }), 'Load volunteer profile');
   const volunteerProfile = existing

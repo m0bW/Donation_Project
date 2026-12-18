@@ -329,6 +329,17 @@ export const en = {
   "trust.cleanTrips": "Live location shared on every trip, with no open warnings",
   "trust.someFlags": "{n} trip warning(s) waiting for an admin. Three pause new pickups.",
   "trust.underReview": "{n} trip warnings are waiting for an admin, so new pickups are paused until they look",
+  "vol.urgentEmails": "Email me when a home near me posts an urgent need. You can turn this off any time.",
+  "voice.speak": "Speak the need",
+  "voice.stop": "Stop",
+  "voice.language": "Language",
+  "voice.listening": "Listening. Say what the children need in one or two sentences.",
+  "voice.working": "Writing down what you said…",
+  "voice.done": "Check the words, then press Propose items.",
+  "voice.unsupported": "Voice works in Chrome or Edge in the local app. Type the need instead.",
+  "voice.noMic": "The microphone is blocked. Allow it in the browser, or type the need instead.",
+  "voice.nothing": "We did not catch any words. Try again, closer to the microphone.",
+  "org.alerted": "Need published. {n} nearby volunteers were alerted.",
 } as const;
 
 export type MessageKey = keyof typeof en;

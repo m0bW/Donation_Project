@@ -41,6 +41,7 @@ import {
   unwrap,
 } from '../shared/lambdaUtils';
 import { listAll } from '../shared/lambdaUtils';
+import { alertNearbyVolunteers } from './alerts';
 import {
   attachHandoffPhotoLambda,
   geocodeAddressLambda,
@@ -336,7 +337,16 @@ async function createNeedSecure(event: ResolverEvent, caller: Caller) {
       ),
     );
   }
-  return { need, items };
+  const alerted =
+    need.urgency === 'high'
+      ? await alertNearbyVolunteers(client, org, {
+          homeName: org.name,
+          homeArea: org.area,
+          needTitle: need.title,
+          items: parsed.data.items,
+        })
+      : 0;
+  return { need, items, alerted };
 }
 
 async function updateNeedItemSecure(event: ResolverEvent, caller: Caller) {

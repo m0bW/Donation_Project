@@ -19,12 +19,21 @@ import type { ModerationSignals } from './safety';
  *   "ai-fail"                       -> AI extraction fails, manual form opens
  */
 
+/** Devanagari and Telugu digits to 0-9, so "१५" and "౧౫" count as 15 (voice transcripts use them). */
+function asciiDigits(text: string): string {
+  return text.replace(/[\u0966-\u096F\u0C66-\u0C6F]/g, (d) => {
+    const c = d.charCodeAt(0);
+    return String(c >= 0x0c66 ? c - 0x0c66 : c - 0x0966);
+  });
+}
+
 function normalise(text: string): string {
-  return ` ${text.toLowerCase().replace(/[_\-.]+/g, ' ')} `;
+  return ` ${asciiDigits(text).toLowerCase().replace(/[_\-.]+/g, ' ')} `;
 }
 
 function hasWord(text: string, words: string[]): boolean {
-  return words.some((w) => new RegExp(`\\b${w}(e?s)?\\b`).test(text));
+  // \b only understands Latin letters; Telugu and Hindi words are matched as plain substrings.
+  return words.some((w) => (/^[a-z]+$/.test(w) ? new RegExp(`\\b${w}(e?s)?\\b`).test(text) : text.includes(w)));
 }
 
 export function simulateModerationSignals(input: { fileName: string }): ModerationSignals {
@@ -118,7 +127,7 @@ const cap = (n: number) => Math.min(500, Math.max(1, Math.round(n)));
 
 const KIT_TEMPLATES: KitTemplate[] = [
   {
-    match: ['school', 'study', 'class', 'student', 'exam', 'tuition'],
+    match: ['school', 'study', 'class', 'student', 'exam', 'tuition', 'स्कूल', 'पढ़ाई', 'స్కూల్', 'బడి', 'చదువు'],
     items: (n) => [
       { category: 'stationery', title: 'Ruled notebooks', quantityWanted: cap(n * 4) },
       { category: 'stationery', title: 'Pencil and pen pouches', quantityWanted: cap(n) },
@@ -127,29 +136,29 @@ const KIT_TEMPLATES: KitTemplate[] = [
     ],
   },
   {
-    match: ['winter', 'cold', 'blanket', 'warm'],
+    match: ['winter', 'cold', 'blanket', 'warm', 'कंबल', 'सर्दी', 'ठंड', 'దుప్పట్ల', 'దుప్పటి', 'చలి'],
     items: (n) => [
       { category: 'blankets', title: 'Warm single-bed blankets', quantityWanted: cap(n) },
       { category: 'clothes', title: 'Winter sweaters', quantityWanted: cap(n) },
     ],
   },
   {
-    match: ['cloth', 'clothes', 'uniform', 'dress', 'wear', 'shirt'],
+    match: ['cloth', 'clothes', 'uniform', 'dress', 'wear', 'shirt', 'कपड़े', 'బట్టల', 'బట్టలు', 'యూనిఫాం'],
     items: (n) => [{ category: 'clothes', title: 'Clean everyday clothing sets', quantityWanted: cap(n * 2) }],
   },
   {
-    match: ['book', 'read', 'reading', 'library', 'story'],
+    match: ['book', 'read', 'reading', 'library', 'story', 'किताब', 'కథల', 'పుస్తక'],
     items: (n) => [{ category: 'books', title: 'Illustrated storybooks', quantityWanted: cap(n * 2) }],
   },
   {
-    match: ['toy', 'play', 'game', 'recreation', 'sport'],
+    match: ['toy', 'play', 'game', 'recreation', 'sport', 'खिलौने', 'खेल', 'ఆట', 'బొమ్మల'],
     items: (n) => [
       { category: 'toys', title: 'Board games (chess, carrom, ludo)', quantityWanted: cap(n / 4) },
       { category: 'toys', title: 'Outdoor balls', quantityWanted: cap(n / 5) },
     ],
   },
   {
-    match: ['kitchen', 'dining', 'plate', 'utensil', 'tumbler', 'mess'],
+    match: ['kitchen', 'dining', 'plate', 'utensil', 'tumbler', 'mess', 'थाली', 'बर्तन', 'प्लेट', 'ప్లేట్', 'కంచాల', 'గిన్నెల'],
     items: (n) => [
       { category: 'utensils', title: 'Stainless steel plates', quantityWanted: cap(n) },
       { category: 'utensils', title: 'Steel tumblers', quantityWanted: cap(n) },
@@ -183,7 +192,9 @@ export function simulateNeedKit(sentence: string): NeedKitProposal | null {
   }
   if (items.length === 0) return null;
 
-  const urgency = hasWord(text, ['urgent', 'urgently', 'asap', 'immediately', 'winter', 'cold']) ? 'high' : 'medium';
+  const urgency = hasWord(text, ['urgent', 'urgently', 'asap', 'immediately', 'winter', 'cold', 'तुरंत', 'जल्दी', 'सर्दी', 'ठंड', 'అత్యవసర', 'వెంటనే', 'చలి'])
+    ? 'high'
+    : 'medium';
 
   const parsed = needKitProposalSchema.safeParse({
     title: sentenceCase(sentence).slice(0, 140),

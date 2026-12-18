@@ -1,4 +1,4 @@
-import type { ListingAiDraft, NeedKitProposal } from '../../shared/ai';
+import type { ListingAiDraft, NeedKitProposal, VoiceLanguage } from '../../shared/ai';
 import type { AllowedCategory, ItemCondition, SelfAssignableRole, VolunteerHelpType } from '../../shared/constants';
 import type { ImpactSummary } from '../../shared/impact';
 import type { ModerationReason } from '../../shared/safety';
@@ -391,7 +391,7 @@ export const localApi = {
     urgency: 'low' | 'medium' | 'high';
     items: { category: string; title: string; quantityWanted: number }[];
     aiAssisted?: boolean;
-  }) => apiRequest<{ need: Need; items: NeedItem[] }>('/api/needs', { method: 'POST', body: JSON.stringify(payload) }),
+  }) => apiRequest<{ need: Need; items: NeedItem[]; alerted?: number }>('/api/needs', { method: 'POST', body: JSON.stringify(payload) }),
 
   listListings: (params?: SearchParams) => apiRequest<{ listings: PublicListing[] }>(`/api/listings${qs(params)}`),
 
@@ -419,6 +419,14 @@ export const localApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  /**
+   * Phase 10: a recorded need -> text (Amazon Transcribe). AWS only: in the local app the voice button
+   * uses the browser's own speech recognition instead, so this is never called there.
+   */
+  transcribeNeedVoice: async (_payload: { orgId: string; language: VoiceLanguage; audio: Blob }): Promise<{ text: string }> => {
+    throw new ApiError('Amazon Transcribe runs in the AWS version. Here the browser writes down your words.', 400, {});
+  },
 
   updateNeedItem: (id: string, payload: { title?: string; quantityWanted?: number }) =>
     apiRequest<{ needItem: NeedItem }>(`/api/need-items/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
@@ -531,6 +539,7 @@ export const localApi = {
     helpTypes: VolunteerHelpType[];
     freeSlots: string[];
     skills: string[];
+    urgentEmailAlerts?: boolean;
     adultConfirmed18Plus: true;
   }) =>
     apiRequest<{ user: User; volunteerProfile: VolunteerProfile }>('/api/volunteers/me', {

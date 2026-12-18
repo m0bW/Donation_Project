@@ -8,6 +8,38 @@ import type { AiProvider } from '../aiProvider';
 import { type AuthenticatedRequest, requireAuth } from '../auth';
 import { authorize, type PolicyAction } from '../../shared/server/policy';
 import type { LocalStore } from '../store';
+import { pickUrgentAlertRecipients, urgentNeedEmail, urgentNeedNotification } from '../../shared/alerts';
+import { notify } from '../notifications';
+import { sendLocalEmail } from '../mailer';
+
+/** Phase 10: a high-urgency need alerts nearby delivery volunteers (in-app; email if they opted in). */
+function alertNearbyVolunteers(store: LocalStore, org: Organisation, need: Need, items: NeedItem[]) {
+  const state = store.getState();
+  const candidates = state.volunteerProfiles.map((vp) => {
+    const u = state.users.find((x) => x.id === vp.userId);
+    return {
+      userId: vp.userId,
+      email: u?.email,
+      name: u?.name,
+      area: u?.area,
+      lat: u?.lat,
+      lng: u?.lng,
+      roles: u?.roles,
+      suspended: u?.suspended,
+      helpTypes: vp.helpTypes,
+      urgentEmailAlerts: vp.urgentEmailAlerts,
+    };
+  });
+  const recipients = pickUrgentAlertRecipients(org, candidates, [org.ownerId]);
+  if (!recipients.length) return 0;
+  const info = { homeName: org.name, homeArea: org.area, needTitle: need.title, items };
+  notify(store, recipients.map((r) => r.userId), urgentNeedNotification(info));
+  for (const r of recipients.filter((x) => x.sendEmail && x.email)) {
+    const mail = urgentNeedEmail(info, r);
+    sendLocalEmail(r.email!, mail.subject, mail.text);
+  }
+  return recipients.length;
+}
 
 type OrgCheck = { ok: true; org: Organisation } | { ok: false; status: number; error: string };
 
@@ -107,7 +139,8 @@ export function registerNeedRoutes(app: Express, store: LocalStore, ai: AiProvid
     state.needs.unshift(newNeed);
     state.needItems.push(...newItems);
     store.save();
-    res.status(201).json({ need: newNeed, items: newItems });
+    const alerted = newNeed.urgency === 'high' ? alertNearbyVolunteers(store, gate.org, newNeed, newItems) : 0;
+    res.status(201).json({ need: newNeed, items: newItems, alerted });
   });
 
   // Flow 3: one sentence -> proposed NeedItem[] (never saved; the org edits then publishes via POST /api/needs).

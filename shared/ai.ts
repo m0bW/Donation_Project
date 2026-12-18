@@ -38,6 +38,26 @@ export const needKitProposalSchema = z
   .strict();
 export type NeedKitProposal = z.infer<typeof needKitProposalSchema>;
 
+/** Phase 10: voice need posting. Amazon Transcribe language codes (batch) the app offers. */
+export const VOICE_LANGUAGES = [
+  { code: 'en-IN', label: 'English' },
+  { code: 'te-IN', label: 'తెలుగు' },
+  { code: 'hi-IN', label: 'हिन्दी' },
+] as const;
+export type VoiceLanguage = (typeof VOICE_LANGUAGES)[number]['code'];
+export const VOICE_LANGUAGE_CODES = VOICE_LANGUAGES.map((l) => l.code) as [VoiceLanguage, ...VoiceLanguage[]];
+/** Longest recording the app accepts. */
+export const VOICE_MAX_SECONDS = 60;
+export const VOICE_MAX_BYTES = 5 * 1024 * 1024;
+/** S3 key the browser uploads a recording to: voice/<identity id>/<file>. */
+export const VOICE_AUDIO_KEY = /^voice\/[^/]+\/[A-Za-z0-9._-]+\.(webm|mp4|m4a|ogg|wav)$/;
+
+export const startVoiceTranscriptionSchema = z.object({
+  orgId: z.string().min(1),
+  audioKey: z.string().regex(VOICE_AUDIO_KEY, 'Upload the recording first.'),
+  language: z.enum(VOICE_LANGUAGE_CODES, { errorMap: () => ({ message: 'Choose English, Telugu or Hindi.' }) }),
+});
+
 export const needKitRequestSchema = z.object({
   orgId: z.string().min(1),
   sentence: z
@@ -119,6 +139,7 @@ export const NEED_KIT_SYSTEM_PROMPT = [
   `Reply with ONLY one JSON object: {"title": short need title, "urgency": "low"|"medium"|"high",`,
   `"items": [{"category": one of the categories, "title": concrete item name, "quantityWanted": integer}]}.`,
   `Use 1 to ${MAX_KIT_ITEMS} items. Scale quantities to the number of people mentioned. No other keys.`,
+  'The need may be written or spoken in English, Telugu or Hindi, or a mix. Always write the title and item names in English.',
 ].join('\n');
 
 export function buildNeedKitUserPrompt(sentence: string): string {

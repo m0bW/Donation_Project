@@ -11,6 +11,7 @@ import { createNeedSchema } from '../../shared/schemas';
 import type { Need, NeedItem, Organisation } from '../../shared/types';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
 import { PinPicker } from '../components/PinPicker';
+import { VoiceNeedInput } from '../components/VoiceNeedInput';
 import { OrgSessionsSection, VolunteerRequestsPanel } from '../components/OrgPhase9';
 import {
   Badge,
@@ -114,11 +115,14 @@ function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () =
     }
     setPublishing(true);
     try {
-      await api.createNeed(payload);
+      const res = await api.createNeed(payload);
       setRows(null);
       setSentence('');
       setTitle('');
-      setNote({ tone: 'success', text: 'Need published. Donors can see it now.' });
+      setNote({
+        tone: 'success',
+        text: res.alerted ? t('org.alerted', { n: res.alerted }) : 'Need published. Donors can see it now.',
+      });
       await onPublished();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not publish the need.');
@@ -158,6 +162,11 @@ function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () =
           Propose items
         </Button>
       </form>
+      {approved && (
+        <div className="mt-3">
+          <VoiceNeedInput orgId={org.id} disabled={drafting} onText={(text) => setSentence(text.slice(0, 240))} />
+        </div>
+      )}
       {approved && !rows && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-ink-500">Try:</span>

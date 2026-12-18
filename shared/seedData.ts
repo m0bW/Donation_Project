@@ -124,6 +124,8 @@ export const DEMO_VOLUNTEERS: VolunteerProfile[] = [
     skills: ['two_wheeler', 'sorting', 'inventory'],
     hours: 14,
     adultConfirmed18Plus: true,
+    // Opted in to urgent-need emails, so the local demo shows one in the server console.
+    urgentEmailAlerts: true,
     isDemo: true,
   },
   {

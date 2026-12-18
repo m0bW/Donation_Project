@@ -159,6 +159,28 @@ Without a key, maps show as a simple drawn diagram instead of real tiles. Everyt
 
 A new user pool sends emails through Cognito's built-in sender, which allows **about 50 emails a day**. That is fine for testing and a small pilot. Before real launch, switch the user pool to Amazon SES (Part 12).
 
+### 2.5 Amazon Transcribe (voice need posting)
+
+Nothing to turn on. The `ai-assist` Lambda starts the jobs with its own permissions. Telugu (`te-IN`), Hindi (`hi-IN`) and Indian English (`en-IN`) are supported for batch jobs in ap-south-1; check **Amazon Transcribe → Create job → Language** if a job fails with an unsupported-language error.
+
+### 2.6 Amazon SES: the sender for urgent-need emails (optional)
+
+When a home posts a high-urgency need, nearby delivery volunteers always get an in-app alert. Volunteers who tick **Email me when a home near me posts an urgent need** also get an email, but only if you set a sender. Skip this step and everything else still works.
+
+1. **Amazon SES → Identities → Create identity → Email address.** Enter the address the emails should come from (for example a Gmail you own). Open the link AWS sends to it. Wait until the status is **Verified**.
+2. **Sandbox limit:** a new SES account can only send **to** verified addresses too. For testing, verify the volunteer test account's email the same way. For real users, **SES → Account dashboard → Request production access** (AWS usually answers within a day).
+3. Tell the backend the sender and your site address. Both are read when the backend is built:
+   - Sandbox (Part 5), in the same terminal before `npx ampx sandbox`:
+
+     ```powershell
+     $env:ALERT_FROM_EMAIL = 'you@example.com'
+     $env:PUBLIC_SITE_URL = 'http://localhost:5173'
+     ```
+
+   - Production (Part 7.2): add `ALERT_FROM_EMAIL` and `PUBLIC_SITE_URL` (your `https://main.<id>.amplifyapp.com` or custom domain) as Amplify environment variables.
+
+Check: after a deploy, **Lambda → secure-api → Configuration → Environment variables** shows `ALERT_FROM_EMAIL`.
+
 ---
 
 ## Part 3. Backend changes for AWS (done, read only)
@@ -249,6 +271,16 @@ Demo accounts, the demo drive and **Reset demo data** exist only in the local ap
 ### 4.6 Map
 
 Set `VITE_LOCATION_API_KEY` (Part 7.2). `LiveMap` and `RouteMap` switch to Amazon Location tiles automatically.
+
+### 4.7 Voice need posting and urgent alerts (Phase 10)
+
+| Feature | On AWS | In the local app |
+|---|---|---|
+| **Speak the need** (home's **Post a need**) | The browser records up to 60 seconds and uploads it to `voice/<identity id>/` in S3. `startVoiceTranscription` starts an Amazon Transcribe job in the chosen language; the page asks `getVoiceTranscription` every 2.5 seconds. When the text is ready the Lambda deletes the clip, the transcript file and the job, and the words fill the need sentence. | The browser's own speech recognition writes the words as you speak (Chrome or Edge; it sends the audio to the browser maker). Other browsers show "type the need instead". |
+| **Need kit from Telugu or Hindi** | Bedrock is told the sentence may be in English, Telugu or Hindi and answers with English item names. | The offline simulator knows a few common Telugu and Hindi words and digits. |
+| **Urgent-need alerts** | `createNeedSecure` with urgency **high** notifies up to 25 delivery volunteers within 10 km of the home (in-app), and emails those who opted in through SES (2.6). An email failure never stops the need from being published. | Same people, same in-app alert. Emails are not sent; the server console prints `[email, not sent in local mode]` instead. |
+
+Only the home's own approved staff can start a transcription, and a job can only be read by the person who started it.
 
 ---
 
@@ -355,6 +387,11 @@ Work through this list. After each fix, the running `ampx sandbox` redeploys on 
 - [ ] The donor stops seeing the position after pickup; the home starts.
 - [ ] With the delivery page open on two devices, a position or step change shows on the other within a few seconds (the `onTripSignal` subscription), and chat messages within about 4 seconds.
 
+**Voice and urgent alerts** (Phase 10)
+- [ ] As home staff, choose **తెలుగు** or **हिन्दी**, **Speak the need**, say a need, **Stop**. Within about 30 seconds the words appear in the sentence; **Propose items** gives English item names. **Amazon Transcribe → Transcription jobs** shows no leftover job afterwards, and the bucket has nothing left under `voice/` or `voice-transcripts/`.
+- [ ] A volunteer near the home with deliveries ticked, and **Email me…** on: publish a need with urgency **High**. The home sees "N nearby volunteers were alerted", the volunteer gets the bell notification and, if 2.6 is done and the address is verified, the email.
+- [ ] A **Medium** need alerts nobody.
+
 **Volunteering**
 - [ ] A 1-seat session booked by two people at once: exactly one booking.
 - [ ] Confirming hours issues a certificate; the PDF's QR code opens `/verify/<id>`.
@@ -397,6 +434,8 @@ The backend phase (`npx ampx pipeline-deploy`) writes `amplify_outputs.json` bef
      |---|---|
      | `VITE_RUNTIME_MODE` | `aws` |
      | `VITE_LOCATION_API_KEY` | the key from 2.3 |
+     | `ALERT_FROM_EMAIL` | optional: the SES sender from 2.6 |
+     | `PUBLIC_SITE_URL` | optional: the site's address, used in urgent-need emails |
 6. **Save and deploy.** Do not wait for it; add the secret now (next step), then redeploy.
 
 ### 7.3 The production custody secret
@@ -532,8 +571,8 @@ In-app notifications already work. To also email them, and to lift Cognito's 50-
 1. **Amazon SES → Identities → Create identity → Domain.** Add the DNS records it shows. Wait for **Verified**.
 2. **SES → Account dashboard → Request production access.** New accounts can only email verified addresses until AWS approves this (usually a day).
 3. Cognito: in `amplify/auth/resource.ts`, set `senders: { email: { fromEmail: 'no-reply@<your-domain>' } }` so Cognito sends through SES.
-4. Notifications: grant `secure-api` `ses:SendEmail` on that identity in `amplify/backend.ts` and pass the sender address as an environment variable. In `notifyUsers()` (`amplify/functions/secure-api/usability.ts`), email only the important kinds: `reserved`, `offer_received`, `claimed`, `delivered`, `cancelled`, `org_reviewed`, `trip_alert`. Never email chat messages.
-5. Add an "Email me" switch on the account page, an unsubscribe link, and an SNS topic for bounces and complaints before emailing real users.
+4. Urgent-need emails already go through SES (2.6). To email other notifications, reuse that set-up (`ALERT_FROM_EMAIL`, `ses:SendEmail` on `secure-api`): in `notifyUsers()` (`amplify/functions/secure-api/usability.ts`), email only the important kinds: `reserved`, `offer_received`, `claimed`, `delivered`, `cancelled`, `org_reviewed`, `trip_alert`. Never email chat messages.
+5. Add an "Email me" switch on the account page for those, and an SNS topic for bounces and complaints, before emailing real users at scale.
 
 ---
 
@@ -559,6 +598,8 @@ For larger changes, test on your sandbox first (`npx ampx sandbox`), or connect 
 | AppSync, Lambda, DynamoDB on-demand | Per request; free tier covers a pilot |
 | Rekognition | About three image calls per listing photo and per handoff photo |
 | Bedrock Nova Lite | One short call per draft, need kit or match |
+| Amazon Transcribe | Per second of audio, with a 15-second minimum per recording |
+| Amazon SES | Per email sent (urgent-need emails only, at most 25 per urgent need) |
 | Amazon Location | Per position stored, per geofence check, per route and geocode call |
 | `trip-watchdog` | One Lambda run a minute, about 43,000 a month (inside the free tier) |
 
