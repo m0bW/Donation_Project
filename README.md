@@ -1,4 +1,4 @@
-# capeofcare — Community Item Donation & Volunteer Coordination (AWS Hackathon)
+# CapeOfCare — Community Item Donation & Volunteer Coordination (AWS Hackathon)
 
 A mobile-first web application for India (demo seed in **Hyderabad**) connecting **donors** giving unused household items (`clothes`, `books`, `toys`, `stationery`, `blankets`, `utensils`), **verified 18+ volunteers** offering delivery or time, and **verified orphanages/organisations** posting needs.
 
