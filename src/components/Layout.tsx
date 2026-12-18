@@ -1,144 +1,219 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import {
   Building2,
   HandHeart,
+  HeartHandshake,
   LogOut,
   PackageOpen,
   ShieldCheck,
-  UserCheck,
+  UserRound,
   Users,
+  X,
+  type LucideIcon,
 } from 'lucide-react';
 import { api, RUNTIME_MODE, type DemoPersona } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { cx } from './ui';
 
-export function Layout({ children }: { children: ReactNode }) {
-  const { user, logout, switchDemoUser } = useAuth();
-  const location = useLocation();
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+function useNavItems(): NavItem[] {
+  const { user } = useAuth();
+  const items: NavItem[] = [
+    { to: '/donor', label: 'Donate', icon: PackageOpen },
+    { to: '/needs', label: 'Needs', icon: HeartHandshake },
+    { to: '/volunteer', label: 'Volunteer', icon: HandHeart },
+    { to: '/org', label: 'Organisation', icon: Building2 },
+  ];
+  if (user?.roles.includes('admin')) items.push({ to: '/admin', label: 'Admin', icon: ShieldCheck });
+  return items;
+}
+
+/** Wordmark: a stepped ikat diamond, the same shape as the band. */
+function Wordmark() {
+  return (
+    <Link to="/donor" className="flex items-center gap-2.5" aria-label="SevaSetu home">
+      <svg viewBox="0 0 14 14" className="h-7 w-7 shrink-0" shapeRendering="crispEdges" aria-hidden>
+        <g fill="#b23a2e">
+          <rect x="5" y="0" width="4" height="2" />
+          <rect x="3" y="2" width="8" height="2" />
+          <rect x="1" y="4" width="12" height="6" />
+          <rect x="3" y="10" width="8" height="2" />
+          <rect x="5" y="12" width="4" height="2" />
+        </g>
+        <g fill="#e3a92b">
+          <rect x="6" y="4" width="2" height="6" />
+          <rect x="4" y="6" width="6" height="2" />
+        </g>
+      </svg>
+      <span className="type-display text-[1.375rem] text-white">SevaSetu</span>
+    </Link>
+  );
+}
+
+function PersonaSelect({ onDone }: { onDone?: () => void }) {
+  const { user, switchDemoUser } = useAuth();
   const [personas, setPersonas] = useState<DemoPersona[]>([]);
-  const [switching, setSwitching] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (RUNTIME_MODE === 'local') {
-      api.listDemoPersonas().then((r) => setPersonas(r.personas)).catch(() => {});
+      api
+        .listDemoPersonas()
+        .then((r) => setPersonas(r.personas))
+        .catch(() => {});
     }
   }, []);
 
-  const navItems = [
-    { to: '/donor', label: 'Donate', icon: PackageOpen, show: true },
-    { to: '/volunteer', label: 'Volunteer', icon: HandHeart, show: true },
-    { to: '/org', label: 'Org', icon: Building2, show: true },
-    { to: '/admin', label: 'Admin', icon: ShieldCheck, show: Boolean(user?.roles.includes('admin')) },
-    { to: '/auth', label: user ? 'Account' : 'Sign In', icon: UserCheck, show: true },
-  ].filter((item) => item.show);
-
-  const handlePersonaChange = async (userId: string) => {
-    if (!userId) return;
-    setSwitching(true);
-    try {
-      await switchDemoUser(userId);
-    } finally {
-      setSwitching(false);
-    }
-  };
+  if (RUNTIME_MODE !== 'local' || personas.length === 0) return null;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
-          <Link to="/" className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 text-sm font-bold text-white">
-              S
-            </span>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-base font-bold tracking-tight text-slate-900">SevaSetu</span>
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                  HYD DEMO
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500">Items & Time Only • No Money/Food/Meds</p>
-            </div>
-          </Link>
+    <select
+      aria-label="View the app as a demo person"
+      disabled={busy}
+      value={user?.isDemo ? user.id : ''}
+      onChange={async (e) => {
+        if (!e.target.value) return;
+        setBusy(true);
+        try {
+          await switchDemoUser(e.target.value);
+          onDone?.();
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className="type-compact h-9 w-full rounded-[var(--radius-control)] border border-white/25 bg-neel-700 px-2.5 text-[15px] text-white focus:border-haldi-500 focus:outline-none"
+    >
+      <option value="" disabled>
+        View as a demo person…
+      </option>
+      {personas.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name} ({p.roles.join(' + ')}
+          {p.orgStatus ? `, org ${p.orgStatus}` : ''})
+        </option>
+      ))}
+    </select>
+  );
+}
 
-          <div className="flex items-center gap-2">
-            {user ? (
-              <div className="flex items-center gap-2">
-                <div className="hidden text-right sm:block">
-                  <p className="text-xs font-semibold text-slate-800">{user.name}</p>
-                  <p className="text-[10px] text-slate-500">{user.roles.join(', ')}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={logout}
-                  title="Sign out"
-                  className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+function AccountButton() {
+  const { user, logout } = useAuth();
+  if (!user) {
+    return (
+      <Link to="/auth" className="type-compact rounded-[var(--radius-control)] bg-haldi-500 px-3.5 py-2 text-[15px] text-ink-950 hover:bg-haldi-400">
+        Sign in
+      </Link>
+    );
+  }
+  return (
+    <div className="flex items-center gap-1">
+      <Link to="/auth" title="Your account" className="flex items-center gap-2.5 rounded-[var(--radius-control)] py-1 pr-2 pl-1 hover:bg-white/10">
+        <span className="type-heading flex h-8 w-8 items-center justify-center rounded-full bg-haldi-500 text-[15px] text-ink-950">
+          {user.name.charAt(0)}
+        </span>
+        <span className="hidden max-w-[11rem] truncate text-[15px] font-medium text-white xl:block">{user.name}</span>
+      </Link>
+      <button type="button" onClick={logout} title="Sign out" aria-label="Sign out" className="rounded-[var(--radius-control)] p-2 text-neel-100 hover:bg-white/10 hover:text-white">
+        <LogOut className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+export function Layout({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const navItems = useNavItems();
+  const [personasOpen, setPersonasOpen] = useState(false);
+  const tabs = [...navItems, { to: '/auth', label: user ? 'You' : 'Sign in', icon: UserRound }];
+
+  return (
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-30">
+        <div className="bg-neel-600">
+          <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-6 px-4 sm:px-6 lg:h-16 lg:px-8">
+            <Wordmark />
+
+            <nav aria-label="Main" className="hidden h-full items-stretch gap-1 lg:flex">
+              {navItems.map(({ to, label }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className={({ isActive }) =>
+                    cx(
+                      'relative flex items-center px-3 text-base font-medium transition-colors',
+                      isActive ? 'text-white after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:bg-haldi-500' : 'text-neel-100 hover:text-white',
+                    )
+                  }
                 >
-                  <LogOut className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <Link
-                to="/auth"
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-              >
-                Sign In
-              </Link>
-            )}
-          </div>
-        </div>
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
 
-        {RUNTIME_MODE === 'local' && personas.length > 0 && (
-          <div className="border-t border-slate-100 bg-slate-50 px-4 py-2">
-            <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
-              <span className="flex items-center gap-1 text-[11px] font-medium text-slate-600">
-                <Users className="h-3.5 w-3.5 text-emerald-600" />
-                Local Switch:
-              </span>
-              <select
-                aria-label="Switch local demo persona"
-                disabled={switching}
-                value={user?.isDemo ? user.id : ''}
-                onChange={(e) => void handlePersonaChange(e.target.value)}
-                className="w-full max-w-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none"
-              >
-                <option value="" disabled>
-                  Select demo persona (Admin / Org / Donor / Volunteer)…
-                </option>
-                {personas.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — [{p.roles.join('+')}]
-                    {p.orgStatus ? ` (${p.orgStatus})` : ''}
-                  </option>
-                ))}
-              </select>
+            <div className="ml-auto flex items-center gap-3">
+              {RUNTIME_MODE === 'local' && (
+                <>
+                  <div className="hidden w-64 lg:block">
+                    <PersonaSelect />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPersonasOpen((v) => !v)}
+                    aria-expanded={personasOpen}
+                    className="type-compact flex items-center gap-1.5 rounded-[var(--radius-control)] border border-white/25 px-2.5 py-1.5 text-[15px] text-white lg:hidden"
+                  >
+                    {personasOpen ? <X className="h-4 w-4" aria-hidden /> : <Users className="h-4 w-4" aria-hidden />}
+                    {user?.isDemo ? user.name.split(' ')[0] : 'Demo'}
+                  </button>
+                </>
+              )}
+              <div className="hidden lg:block">
+                <AccountButton />
+              </div>
             </div>
           </div>
-        )}
+          {personasOpen && (
+            <div className="border-t border-white/15 px-4 py-3 sm:px-6 lg:hidden">
+              <p className="mb-2 text-sm text-neel-100">See the app as a donor, volunteer, organisation or admin.</p>
+              <PersonaSelect onDone={() => setPersonasOpen(false)} />
+            </div>
+          )}
+        </div>
+        <div className="ikat-band" aria-hidden />
       </header>
 
-      <main className="mx-auto max-w-2xl px-4 py-4">{children}</main>
+      <main className="mx-auto w-full max-w-[1200px] px-4 pt-8 pb-28 sm:px-6 lg:px-8 lg:pt-12 lg:pb-20">{children}</main>
+
+      <footer className="mx-auto hidden max-w-[1200px] border-t border-wash-300 px-8 py-6 text-sm text-ink-500 lg:block">
+        Items and time only. Never money, cooked food or medicines. Hyderabad demo data.
+      </footer>
 
       <nav
-        aria-label="Primary navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur"
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-wash-300 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <div className="mx-auto flex max-w-2xl items-center justify-around px-2 py-1.5">
-          {navItems.map(({ to, label, icon: Icon }) => {
-            const active = location.pathname === to || (to === '/donor' && location.pathname === '/');
-            return (
-              <Link
-                key={to}
-                to={to}
-                className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[11px] font-medium transition ${
-                  active ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Icon className="h-5 w-5" />
-                <span>{label}</span>
-              </Link>
-            );
-          })}
+        <div className="mx-auto flex max-w-xl items-stretch">
+          {tabs.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                cx(
+                  'type-compact relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pt-2.5 pb-2 text-[12px]',
+                  isActive ? 'text-neel-600 before:absolute before:inset-x-4 before:top-0 before:h-[3px] before:bg-haldi-500' : 'text-ink-500',
+                )
+              }
+            >
+              <Icon className="h-[22px] w-[22px]" aria-hidden strokeWidth={1.75} />
+              <span className="truncate">{label}</span>
+            </NavLink>
+          ))}
         </div>
       </nav>
     </div>

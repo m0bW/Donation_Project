@@ -1,309 +1,497 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { AlertCircle, Building2, CheckCircle2, Clock, PlusCircle, XCircle } from 'lucide-react';
-import { ALLOWED_CATEGORIES, HYDERABAD_AREA_NAMES, type AllowedCategory } from '../../shared/constants';
-import type { Need, Organisation } from '../../shared/types';
+import { Building2, Plus, Sparkles, Trash2 } from 'lucide-react';
+import {
+  ALLOWED_CATEGORIES,
+  CATEGORY_LABELS,
+  HYDERABAD_AREA_NAMES,
+  MAX_KIT_ITEMS,
+  type AllowedCategory,
+} from '../../shared/constants';
+import { createNeedSchema } from '../../shared/schemas';
+import type { Need, NeedItem, Organisation } from '../../shared/types';
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  CategoryGlyph,
+  CheckRow,
+  EmptyState,
+  Field,
+  Notice,
+  PageHeader,
+  Panel,
+  SetuBar,
+  UrgencyBadge,
+  inputClass,
+} from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
-export function OrgDashboard() {
-  const { user, organisations, refreshMe } = useAuth();
-  const [allNeeds, setAllNeeds] = useState<Need[]>([]);
+type Urgency = 'low' | 'medium' | 'high';
+interface KitRow {
+  key: string;
+  category: AllowedCategory;
+  title: string;
+  quantityWanted: number;
+}
+
+const EXAMPLES = ['School kits for 15 children', 'Winter blankets for 20 kids', 'Dining plates and tumblers for 40 children'];
+let rowSeq = 0;
+const newRow = (r: Partial<KitRow> = {}): KitRow => ({
+  key: `row-${++rowSeq}`,
+  category: 'stationery',
+  title: '',
+  quantityWanted: 10,
+  ...r,
+});
+
+function StatusBadge({ status }: { status: Organisation['status'] }) {
+  if (status === 'approved') return <Badge tone="neem">Approved organisation</Badge>;
+  if (status === 'pending') return <Badge tone="haldi">Waiting for admin approval</Badge>;
+  return <Badge tone="manjistha">Rejected</Badge>;
+}
+
+function RegisterOrganisation({ onDone }: { onDone: () => Promise<void> }) {
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [area, setArea] = useState(HYDERABAD_AREA_NAMES[0]);
+  const [address, setAddress] = useState('');
+  const [adult, setAdult] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  // Register org form
-  const [orgName, setOrgName] = useState('');
-  const [orgDesc, setOrgDesc] = useState('');
-  const [orgArea, setOrgArea] = useState(HYDERABAD_AREA_NAMES[0]);
-  const [orgAddress, setOrgAddress] = useState('');
-  const [adultStaffConfirmed, setAdultStaffConfirmed] = useState(false);
-
-  // Quick need form (enabled only if org is approved; Flow 3 adds Bedrock AI kit builder)
-  const [needTitle, setNeedTitle] = useState('');
-  const [needUrgency, setNeedUrgency] = useState<'low' | 'medium' | 'high'>('medium');
-  const [itemCategory, setItemCategory] = useState<AllowedCategory>('stationery');
-  const [itemTitle, setItemTitle] = useState('');
-  const [itemQty, setItemQty] = useState(10);
-
-  const loadNeeds = useCallback(async () => {
-    const res = await api.listNeeds();
-    setAllNeeds(res.needs);
-  }, []);
-
-  useEffect(() => {
-    void loadNeeds();
-  }, [loadNeeds]);
-
-  const myOrg: Organisation | undefined = organisations[0];
-
-  const handleRegisterOrg = async (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    setSuccess(null);
-    if (!adultStaffConfirmed) {
+    if (!adult) {
       setError('Only adult staff members may register an organisation.');
       return;
     }
+    setBusy(true);
     try {
-      await api.registerOrganisation({
-        name: orgName,
-        description: orgDesc,
-        area: orgArea,
-        address: orgAddress,
-        adultStaffConfirmed: true,
-      });
-      await refreshMe();
-      setOrgName('');
-      setOrgDesc('');
-      setOrgAddress('');
-      setSuccess('Organisation submitted! An admin must approve it before you can post needs.');
+      await api.registerOrganisation({ name, description, area, address, adultStaffConfirmed: true });
+      await onDone();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to register organisation');
+      setError(err instanceof Error ? err.message : 'Could not register the organisation.');
+    } finally {
+      setBusy(false);
     }
   };
-
-  const handleCreateNeed = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!myOrg) return;
-    setError(null);
-    setSuccess(null);
-    try {
-      await api.createNeed({
-        orgId: myOrg.id,
-        title: needTitle,
-        urgency: needUrgency,
-        items: [{ category: itemCategory, title: itemTitle, quantityWanted: itemQty }],
-      });
-      setNeedTitle('');
-      setItemTitle('');
-      await loadNeeds();
-      setSuccess('Need published!');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not publish need');
-    }
-  };
-
-  if (!user) {
-    return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
-        Sign in with an <strong>organisation</strong> account (or switch to a demo org staff account in Local Switch)
-        to register an orphanage/NGO and post needs.
-      </div>
-    );
-  }
-
-  if (!user.roles.includes('organisation')) {
-    return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
-        Your account does not have the <strong>organisation</strong> role. Enable it on the Account tab if you are an
-        adult staff member of an orphanage or volunteer organisation.
-      </div>
-    );
-  }
-
-  const myNeeds = myOrg ? allNeeds.filter((n) => n.orgId === myOrg.id) : [];
 
   return (
-    <div className="space-y-4">
-      {!myOrg ? (
-        <form onSubmit={handleRegisterOrg} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-emerald-600" />
-            <h1 className="text-base font-bold text-slate-900">Register Organisation (Adult Staff Only)</h1>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
+      <form onSubmit={submit}>
+        <Panel title="Register your organisation" description="An admin checks every organisation before it can post needs.">
+          <div className="space-y-4">
+            <Field label="Organisation name" htmlFor="org-name">
+              <input id="org-name" required className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field label="Who you serve" htmlFor="org-desc" hint="No children's names, photos or ID numbers.">
+              <textarea id="org-desc" required rows={3} className={inputClass} value={description} onChange={(e) => setDescription(e.target.value)} />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Locality" htmlFor="org-area">
+                <select id="org-area" className={inputClass} value={area} onChange={(e) => setArea(e.target.value)}>
+                  {HYDERABAD_AREA_NAMES.map((a) => (
+                    <option key={a}>{a}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Delivery address" htmlFor="org-addr">
+                <input id="org-addr" required className={inputClass} value={address} onChange={(e) => setAddress(e.target.value)} />
+              </Field>
+            </div>
+            <CheckRow checked={adult} onChange={setAdult}>
+              I am an adult staff member authorised to register this organisation.
+            </CheckRow>
+            {error && <Notice tone="error">{error}</Notice>}
+            <div className="flex justify-end">
+              <Button type="submit" loading={busy}>
+                Submit for approval
+              </Button>
+            </div>
           </div>
-          <p className="text-xs text-slate-500">
-            New organisations start as <strong>pending</strong> until verified and approved by an Admin.
-          </p>
-
-          <input
-            type="text"
-            required
-            value={orgName}
-            onChange={(e) => setOrgName(e.target.value)}
-            placeholder="Organisation / Orphanage Name"
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
-          <textarea
-            required
-            rows={2}
-            value={orgDesc}
-            onChange={(e) => setOrgDesc(e.target.value)}
-            placeholder="Short description of who you serve (no children's photos or ID numbers)"
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <select
-              value={orgArea}
-              onChange={(e) => setOrgArea(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-            >
-              {HYDERABAD_AREA_NAMES.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              required
-              value={orgAddress}
-              onChange={(e) => setOrgAddress(e.target.value)}
-              placeholder="Verified Delivery Street Address"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-
-          <label className="flex items-start gap-2 rounded-xl bg-slate-50 p-2.5 text-xs text-slate-700">
-            <input
-              type="checkbox"
-              checked={adultStaffConfirmed}
-              onChange={(e) => setAdultStaffConfirmed(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>I confirm I am an authorised adult staff member of this organisation.</span>
-          </label>
-
-          <button
-            type="submit"
-            className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
-            Submit for Admin Approval
-          </button>
-        </form>
-      ) : (
-        <>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h1 className="text-base font-bold text-slate-900">{myOrg.name}</h1>
-                <p className="text-xs text-slate-500">
-                  {myOrg.area} • {myOrg.address}
-                </p>
-              </div>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${
-                  myOrg.status === 'approved'
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : myOrg.status === 'pending'
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-red-100 text-red-700'
-                }`}
-              >
-                {myOrg.status === 'approved' && <CheckCircle2 className="h-3.5 w-3.5" />}
-                {myOrg.status === 'pending' && <Clock className="h-3.5 w-3.5" />}
-                {myOrg.status === 'rejected' && <XCircle className="h-3.5 w-3.5" />}
-                {myOrg.status}
-              </span>
-            </div>
-
-            {myOrg.status !== 'approved' && (
-              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                <strong>Posting Locked:</strong> Unapproved organisations cannot post needs or request listings.
-                {myOrg.rejectionReason ? ` Reason: ${myOrg.rejectionReason}` : ' Switch to Local Admin to approve.'}
-              </div>
-            )}
-          </div>
-
-          <form
-            onSubmit={handleCreateNeed}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">Post a Need</h2>
-              <span className="text-[11px] text-slate-500">AI Kit Builder lands in Flow 3</span>
-            </div>
-            <input
-              type="text"
-              required
-              disabled={myOrg.status !== 'approved'}
-              value={needTitle}
-              onChange={(e) => setNeedTitle(e.target.value)}
-              placeholder="e.g. School kits for 15 children"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                disabled={myOrg.status !== 'approved'}
-                value={needUrgency}
-                onChange={(e) => setNeedUrgency(e.target.value as 'low' | 'medium' | 'high')}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs disabled:bg-slate-100"
-              >
-                <option value="low">Low urgency</option>
-                <option value="medium">Medium urgency</option>
-                <option value="high">High urgency</option>
-              </select>
-              <select
-                disabled={myOrg.status !== 'approved'}
-                value={itemCategory}
-                onChange={(e) => setItemCategory(e.target.value as AllowedCategory)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs capitalize disabled:bg-slate-100"
-              >
-                {ALLOWED_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <input
-                type="text"
-                required
-                disabled={myOrg.status !== 'approved'}
-                value={itemTitle}
-                onChange={(e) => setItemTitle(e.target.value)}
-                placeholder="Item name (e.g. Notebooks)"
-                className="col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-xs disabled:bg-slate-100"
-              />
-              <input
-                type="number"
-                min={1}
-                max={500}
-                required
-                disabled={myOrg.status !== 'approved'}
-                value={itemQty}
-                onChange={(e) => setItemQty(Number(e.target.value))}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-xs disabled:bg-slate-100"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={myOrg.status !== 'approved'}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-            >
-              <PlusCircle className="h-4 w-4" />
-              Publish Need
-            </button>
-          </form>
-
-          <section className="space-y-2">
-            <h2 className="text-sm font-bold text-slate-900">Your Organisation Needs ({myNeeds.length})</h2>
-            {myNeeds.map((n) => (
-              <div key={n.id} className="rounded-2xl border border-slate-200 bg-white p-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-900">{n.title}</span>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] uppercase text-slate-700">
-                    {n.urgency}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </section>
-        </>
-      )}
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-xs text-red-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-      {success && (
-        <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{success}</span>
-        </div>
-      )}
+        </Panel>
+      </form>
+      <Panel tone="quiet" title="What happens next">
+        <p className="text-sm text-ink-500">
+          Your organisation stays pending until an admin approves it. Until then you can't post needs. After approval you can
+          describe a need in one sentence and the app proposes the items.
+        </p>
+      </Panel>
     </div>
+  );
+}
+
+function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () => Promise<void> }) {
+  const approved = org.status === 'approved';
+  const [sentence, setSentence] = useState('');
+  const [rows, setRows] = useState<KitRow[] | null>(null);
+  const [title, setTitle] = useState('');
+  const [urgency, setUrgency] = useState<Urgency>('medium');
+  const [aiAssisted, setAiAssisted] = useState(false);
+  const [note, setNote] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [drafting, setDrafting] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+
+  const draft = async (e?: FormEvent) => {
+    e?.preventDefault();
+    setError(null);
+    setNote(null);
+    setDrafting(true);
+    try {
+      const res = await api.proposeNeedKit({ orgId: org.id, sentence });
+      if (res.ok) {
+        setRows(res.proposal.items.map((i) => newRow(i)));
+        setTitle(res.proposal.title);
+        setUrgency(res.proposal.urgency);
+        setAiAssisted(true);
+        setNote({ tone: 'success', text: `${res.proposal.items.length} items proposed. Change anything before publishing.` });
+      } else {
+        setRows([newRow()]);
+        setTitle(sentence);
+        setAiAssisted(false);
+        setNote({ tone: 'warning', text: res.message });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not draft items.');
+    } finally {
+      setDrafting(false);
+    }
+  };
+
+  const updateRow = (key: string, patch: Partial<KitRow>) =>
+    setRows((rs) => rs?.map((r) => (r.key === key ? { ...r, ...patch } : r)) ?? null);
+
+  const publish = async () => {
+    if (!rows) return;
+    setError(null);
+    const payload = {
+      orgId: org.id,
+      title,
+      urgency,
+      aiAssisted,
+      items: rows.map(({ category, title: t, quantityWanted }) => ({ category, title: t, quantityWanted })),
+    };
+    const check = createNeedSchema.safeParse(payload);
+    if (!check.success) {
+      setError(check.error.issues[0]?.message ?? 'Check the items.');
+      return;
+    }
+    setPublishing(true);
+    try {
+      await api.createNeed(payload);
+      setRows(null);
+      setSentence('');
+      setTitle('');
+      setNote({ tone: 'success', text: 'Need published. Donors can see it now.' });
+      await onPublished();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not publish the need.');
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  return (
+    <Panel
+      title="Post a need"
+      description="Describe it in one sentence. The app proposes items from the six allowed categories."
+    >
+      {!approved && (
+        <Notice tone="warning" title="Posting is locked" className="mb-4">
+          {org.status === 'rejected'
+            ? `This organisation was rejected${org.rejectionReason ? `: ${org.rejectionReason}` : '.'}`
+            : 'An admin must approve your organisation before you can post needs.'}
+        </Notice>
+      )}
+
+      <form onSubmit={draft} className="flex flex-col gap-2 sm:flex-row">
+        <label htmlFor="kit-sentence" className="sr-only">
+          Describe the need
+        </label>
+        <input
+          id="kit-sentence"
+          className={inputClass}
+          placeholder="e.g. School kits for 15 children"
+          value={sentence}
+          onChange={(e) => setSentence(e.target.value)}
+          disabled={!approved || drafting}
+          maxLength={240}
+        />
+        <Button type="submit" disabled={!approved || sentence.trim().length < 6} loading={drafting}>
+          <Sparkles className="h-4 w-4" aria-hidden />
+          Propose items
+        </Button>
+      </form>
+      {approved && !rows && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-ink-500">Try:</span>
+          {EXAMPLES.map((ex) => (
+            <button
+              key={ex}
+              type="button"
+              onClick={() => setSentence(ex)}
+              className="rounded-[var(--radius-control)] border border-wash-300 bg-white px-3 py-1.5 text-ink-700 hover:border-neel-300"
+            >
+              {ex}
+            </button>
+          ))}
+          <button type="button" onClick={() => { setRows([newRow()]); setAiAssisted(false); }} className="text-neel-700 underline-offset-2 hover:underline">
+            or add items yourself
+          </button>
+        </div>
+      )}
+
+      {note && <Notice tone={note.tone} className="mt-4">{note.text}</Notice>}
+
+      {rows && (
+        <div className="mt-5 space-y-4 border-t border-wash-200 pt-5">
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
+            <Field label="Need title" htmlFor="need-title">
+              <input id="need-title" className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} />
+            </Field>
+            <Field label="Urgency" htmlFor="need-urgency">
+              <select id="need-urgency" className={inputClass} value={urgency} onChange={(e) => setUrgency(e.target.value as Urgency)}>
+                <option value="high">Urgent</option>
+                <option value="medium">Soon</option>
+                <option value="low">When possible</option>
+              </select>
+            </Field>
+          </div>
+
+          <div>
+            <div className="mb-2 hidden grid-cols-[10rem_minmax(0,1fr)_6rem_2.75rem] gap-2 px-1 text-xs font-semibold text-ink-500 md:grid">
+              <span>Category</span>
+              <span>Item</span>
+              <span>Wanted</span>
+              <span className="sr-only">Remove</span>
+            </div>
+            <ul className="space-y-3 md:space-y-2">
+              {rows.map((r, i) => (
+                <li
+                  key={r.key}
+                  className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2 rounded-[var(--radius-control)] bg-wash-50 p-3 md:grid-cols-[10rem_minmax(0,1fr)_6rem_2.75rem] md:items-center md:rounded-none md:bg-transparent md:p-0"
+                >
+                  <select
+                    aria-label={`Category for item ${i + 1}`}
+                    className={inputClass}
+                    value={r.category}
+                    onChange={(e) => updateRow(r.key, { category: e.target.value as AllowedCategory })}
+                  >
+                    {ALLOWED_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {CATEGORY_LABELS[c]}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label={`Item ${i + 1}`}
+                    className={`${inputClass} col-span-2 row-start-2 md:col-span-1 md:row-start-auto`}
+                    value={r.title}
+                    placeholder="Item name"
+                    onChange={(e) => updateRow(r.key, { title: e.target.value })}
+                  />
+                  <input
+                    aria-label={`Quantity wanted for item ${i + 1}`}
+                    type="number"
+                    min={1}
+                    max={500}
+                    className={`${inputClass} row-start-1 col-start-2 md:col-start-auto md:row-start-auto`}
+                    value={r.quantityWanted}
+                    onChange={(e) => updateRow(r.key, { quantityWanted: Number(e.target.value) })}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Remove item ${i + 1}`}
+                    className="col-span-2 justify-self-end md:col-span-1"
+                    onClick={() => setRows((rs) => (rs && rs.length > 1 ? rs.filter((x) => x.key !== r.key) : rs))}
+                    disabled={rows.length === 1}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                    <span className="md:sr-only">Remove</span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-2 -ml-2"
+              onClick={() => setRows((rs) => [...(rs ?? []), newRow()])}
+              disabled={rows.length >= MAX_KIT_ITEMS + 4}
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              Add item
+            </Button>
+          </div>
+
+          {error && <Notice tone="error">{error}</Notice>}
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="ghost" onClick={() => { setRows(null); setNote(null); }}>
+              Discard
+            </Button>
+            <Button size="lg" onClick={publish} loading={publishing}>
+              Publish need
+            </Button>
+          </div>
+        </div>
+      )}
+      {!rows && error && <Notice tone="error" className="mt-4">{error}</Notice>}
+    </Panel>
+  );
+}
+
+function EditableItem({ item, canEdit, onSaved }: { item: NeedItem; canEdit: boolean; onSaved: (i: NeedItem) => void }) {
+  const [qty, setQty] = useState(item.quantityWanted);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const dirty = qty !== item.quantityWanted;
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.updateNeedItem(item.id, { quantityWanted: qty });
+      onSaved(res.needItem);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-ink-800">
+          <CategoryGlyph category={item.category} className="h-4 w-4 shrink-0 text-ink-500" />
+          <span className="truncate">{item.title}</span>
+        </span>
+        {canEdit && (
+          <span className="flex items-center gap-2">
+            <label className="type-compact text-sm text-ink-500" htmlFor={`qty-${item.id}`}>
+              Wanted<span className="sr-only"> for {item.title}</span>
+            </label>
+            <input
+              id={`qty-${item.id}`}
+              type="number"
+              min={1}
+              max={500}
+              value={qty}
+              onChange={(e) => setQty(Number(e.target.value))}
+              className="h-9 w-20 rounded-[var(--radius-control)] border border-wash-300 bg-white px-2 text-[15px] focus:border-neel-600 focus:outline-none"
+            />
+            {dirty && (
+              <Button size="sm" onClick={save} loading={busy}>
+                Save
+              </Button>
+            )}
+          </span>
+        )}
+      </div>
+      <SetuBar item={item} />
+      {error && <p className="text-xs text-manjistha-700">{error}</p>}
+    </li>
+  );
+}
+
+export function OrgDashboard() {
+  const { user, organisations, refreshMe } = useAuth();
+  const [needs, setNeeds] = useState<Need[]>([]);
+  const [items, setItems] = useState<NeedItem[]>([]);
+
+  const load = useCallback(async () => {
+    const res = await api.listNeeds();
+    setNeeds(res.needs);
+    setItems(res.needItems);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, user?.id]);
+
+  if (!user || !user.roles.includes('organisation')) {
+    return (
+      <>
+        <PageHeader title="Organisation" description="For adult staff of orphanages and children's homes in Hyderabad." />
+        <Notice tone="info" title={user ? 'Your account does not have the organisation role' : 'Sign in with an organisation account'}>
+          {user ? 'Turn it on from your account page if you are staff at a children’s home.' : 'Or pick a demo organisation person from the switcher.'}
+        </Notice>
+        <div className="mt-4">
+          <ButtonLink to="/auth">Go to account</ButtonLink>
+        </div>
+      </>
+    );
+  }
+
+  const org = organisations[0];
+  if (!org) {
+    return (
+      <>
+        <PageHeader title="Organisation" />
+        <RegisterOrganisation onDone={refreshMe} />
+      </>
+    );
+  }
+
+  const myNeeds = needs.filter((n) => n.orgId === org.id);
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={<StatusBadge status={org.status} />}
+        title={org.name}
+        description={`${org.area}, Hyderabad. ${org.description ?? ''}`}
+      />
+
+      <div className="grid gap-6 lg:gap-8 2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <KitBuilder org={org} onPublished={load} />
+
+        <Panel title="Your needs" description={myNeeds.length ? `${myNeeds.length} posted` : undefined}>
+          {myNeeds.length === 0 ? (
+            <EmptyState title="No needs posted yet">
+              {org.status === 'approved' ? 'Describe your first need on the left.' : 'You can post once an admin approves you.'}
+            </EmptyState>
+          ) : (
+            <ul className="grid gap-x-10 gap-y-6 lg:grid-cols-2 2xl:grid-cols-1">
+              {myNeeds.map((n) => (
+                <li key={n.id} className="border-t border-wash-200 pt-5 first:border-0 first:pt-0 lg:[&:nth-child(2)]:border-0 lg:[&:nth-child(2)]:pt-0 2xl:[&:nth-child(2)]:border-t 2xl:[&:nth-child(2)]:pt-5">
+                  <div className="mb-3 flex items-start justify-between gap-2">
+                    <h3 className="type-heading text-lg leading-snug">{n.title}</h3>
+                    <span className="flex shrink-0 gap-1">
+                      {n.aiAssisted && (
+                        <Badge tone="haldi">Kit drafted with AI</Badge>
+                      )}
+                      <UrgencyBadge urgency={n.urgency} />
+                    </span>
+                  </div>
+                  <ul className="space-y-4">
+                    {items
+                      .filter((i) => i.needId === n.id)
+                      .map((i) => (
+                        <EditableItem
+                          key={i.id}
+                          item={i}
+                          canEdit={org.status === 'approved'}
+                          onSaved={(updated) => setItems((all) => all.map((x) => (x.id === updated.id ? updated : x)))}
+                        />
+                      ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+      <p className="mt-6 flex items-center gap-2 text-xs text-ink-500">
+        <Building2 className="h-4 w-4" aria-hidden />
+        Delivery address on file: {org.address}
+      </p>
+    </>
   );
 }

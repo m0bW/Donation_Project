@@ -67,6 +67,7 @@ export interface Need {
   title: string;
   urgency: NeedUrgency;
   status: NeedStatus;
+  aiAssisted?: boolean;
   isDemo?: boolean;
   createdAt: string;
 }
@@ -97,11 +98,23 @@ export interface Listing {
   lat?: number;
   lng?: number;
   status: ListingStatus;
+  aiAssisted?: boolean;
   isDemo?: boolean;
   createdAt: string;
 }
 
-export type PublicListing = Omit<Listing, 'addressPrivate' | 'lat' | 'lng'>;
+/** Listing as served to other users: exact location stripped, photos as short-lived signed URLs. */
+export type PublicListing = Omit<Listing, 'addressPrivate' | 'lat' | 'lng'> & { photoUrls?: string[] };
+
+/** An uploaded photo that passed moderation (local dev mirror of a private S3 object). */
+export interface MediaAsset {
+  key: string;
+  ownerId: string;
+  mimeType: string;
+  sizeBytes: number;
+  originalName: string;
+  createdAt: string;
+}
 
 export interface TimelineEvent {
   status: string;

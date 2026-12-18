@@ -13,6 +13,7 @@ import type {
   Booking,
   Certificate,
   Listing,
+  MediaAsset,
   Message,
   Need,
   NeedItem,
@@ -38,6 +39,7 @@ export interface DatabaseState {
   bookings: Booking[];
   certificates: Certificate[];
   messages: Message[];
+  media: MediaAsset[];
 }
 
 export function hashPassword(password: string): string {
@@ -76,17 +78,41 @@ export function createInitialSeedState(): DatabaseState {
     bookings: [],
     certificates: [],
     messages: [],
+    media: [],
   };
+}
+
+/** Fill collections added in later phases so an older db.json keeps loading. */
+function withAllCollections(parsed: Partial<DatabaseState>): DatabaseState {
+  const empty = createInitialSeedState();
+  const state = { ...empty, ...parsed } as DatabaseState;
+  for (const key of Object.keys(empty) as (keyof DatabaseState)[]) {
+    if (state[key] === undefined || state[key] === null) {
+      (state as unknown as Record<string, unknown>)[key] = empty[key];
+    }
+  }
+  return state;
+}
+
+const SAFE_MEDIA_KEY = /^listings\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+\.(jpg|png|webp)$/;
+
+export function isSafeMediaKey(key: string): boolean {
+  return SAFE_MEDIA_KEY.test(key);
 }
 
 export interface LocalStore {
   getState(): DatabaseState;
   save(): void;
   resetDemoData(): DatabaseState;
+  /** Private media (local mirror of the S3 bucket). Keys are validated by isSafeMediaKey. */
+  putMedia(key: string, bytes: Uint8Array): void;
+  getMedia(key: string): Buffer | undefined;
+  deleteMedia(key: string): void;
 }
 
 export function createMemoryStore(): LocalStore {
   let state = createInitialSeedState();
+  const media = new Map<string, Buffer>();
   return {
     getState: () => state,
     save: () => {
@@ -95,6 +121,14 @@ export function createMemoryStore(): LocalStore {
     resetDemoData: () => {
       state = createInitialSeedState();
       return state;
+    },
+    putMedia: (key, bytes) => {
+      if (!isSafeMediaKey(key)) throw new Error('Unsafe media key');
+      media.set(key, Buffer.from(bytes));
+    },
+    getMedia: (key) => (isSafeMediaKey(key) ? media.get(key) : undefined),
+    deleteMedia: (key) => {
+      media.delete(key);
     },
   };
 }
@@ -109,7 +143,7 @@ export function createFileStore(filePath = path.resolve(process.cwd(), 'local-se
   if (fs.existsSync(filePath)) {
     try {
       const raw = fs.readFileSync(filePath, 'utf-8');
-      state = JSON.parse(raw) as DatabaseState;
+      state = withAllCollections(JSON.parse(raw) as Partial<DatabaseState>);
     } catch {
       state = createInitialSeedState();
       fs.writeFileSync(filePath, JSON.stringify(state, null, 2), 'utf-8');
@@ -123,6 +157,12 @@ export function createFileStore(filePath = path.resolve(process.cwd(), 'local-se
     fs.writeFileSync(filePath, JSON.stringify(state, null, 2), 'utf-8');
   };
 
+  const mediaRoot = path.join(dir, 'media');
+  const mediaPath = (key: string) => {
+    if (!isSafeMediaKey(key)) throw new Error('Unsafe media key');
+    return path.join(mediaRoot, ...key.split('/'));
+  };
+
   return {
     getState: () => state,
     save,
@@ -130,6 +170,20 @@ export function createFileStore(filePath = path.resolve(process.cwd(), 'local-se
       state = createInitialSeedState();
       save();
       return state;
+    },
+    putMedia: (key, bytes) => {
+      const target = mediaPath(key);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, bytes);
+    },
+    getMedia: (key) => {
+      if (!isSafeMediaKey(key)) return undefined;
+      const target = mediaPath(key);
+      return fs.existsSync(target) ? fs.readFileSync(target) : undefined;
+    },
+    deleteMedia: (key) => {
+      if (!isSafeMediaKey(key)) return;
+      fs.rmSync(mediaPath(key), { force: true });
     },
   };
 }

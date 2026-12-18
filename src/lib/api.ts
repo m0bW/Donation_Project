@@ -1,5 +1,7 @@
+import type { ListingAiDraft, NeedKitProposal } from '../../shared/ai';
+import type { AllowedCategory, ItemCondition, SelfAssignableRole, VolunteerHelpType } from '../../shared/constants';
+import type { ModerationReason } from '../../shared/safety';
 import type { Need, NeedItem, Organisation, PublicListing, User, VolunteerProfile } from '../../shared/types';
-import type { SelfAssignableRole, VolunteerHelpType } from '../../shared/constants';
 
 const TOKEN_STORAGE_KEY = 'sevasetu_local_token';
 
@@ -17,6 +19,16 @@ export function setStoredToken(token: string | null) {
 
 export const RUNTIME_MODE = (import.meta.env.VITE_RUNTIME_MODE as string) || 'local';
 
+export class ApiError extends Error {
+  status: number;
+  body: Record<string, unknown>;
+  constructor(message: string, status: number, body: Record<string, unknown>) {
+    super(message);
+    this.status = status;
+    this.body = body;
+  }
+}
+
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
   const headers = new Headers(init.headers);
@@ -30,7 +42,7 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, { ...init, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
+    throw new ApiError(data?.error || `Request failed (${res.status})`, res.status, data ?? {});
   }
   return data as T;
 }
@@ -55,6 +67,35 @@ export interface DemoPersona {
 export interface VolunteerPublicSummary extends VolunteerProfile {
   name: string;
   area: string;
+}
+
+export type AiFallback = { ok: false; fallback: 'manual'; reason: string; message: string; source: string };
+
+export interface PhotoUploadBlocked {
+  blocked: true;
+  reasons: ModerationReason[];
+}
+
+export interface ListingInput {
+  photoKeys: string[];
+  category: AllowedCategory;
+  condition: ItemCondition;
+  quantity: number;
+  title: string;
+  description: string;
+  pickupSlot?: string;
+  addressPrivate?: string;
+  aiAssisted?: boolean;
+}
+
+/** Read a File as a data URL (base64) for the JSON upload endpoint. */
+export function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not read the file. Choose it again.'));
+    reader.readAsDataURL(file);
+  });
 }
 
 export const api = {
@@ -124,9 +165,38 @@ export const api = {
     title: string;
     urgency: 'low' | 'medium' | 'high';
     items: { category: string; title: string; quantityWanted: number }[];
+    aiAssisted?: boolean;
   }) => apiRequest<{ need: Need; items: NeedItem[] }>('/api/needs', { method: 'POST', body: JSON.stringify(payload) }),
 
   listListings: () => apiRequest<{ listings: PublicListing[] }>('/api/listings'),
+
+  myListings: () => apiRequest<{ listings: PublicListing[] }>('/api/listings/mine'),
+
+  // Flow 2
+  uploadListingPhoto: (payload: { fileName: string; mimeType: string; dataBase64: string }) =>
+    apiRequest<{ photoKey: string; photoUrl: string; moderation: { allowed: true; checkedBy: string } }>(
+      '/api/listings/photo',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+
+  draftListing: (payload: { photoKey: string; hint?: string }) =>
+    apiRequest<{ ok: true; draft: ListingAiDraft; source: string } | AiFallback>('/api/ai/listing-draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  createListing: (payload: ListingInput) =>
+    apiRequest<{ listing: PublicListing }>('/api/listings', { method: 'POST', body: JSON.stringify(payload) }),
+
+  // Flow 3
+  proposeNeedKit: (payload: { orgId: string; sentence: string }) =>
+    apiRequest<{ ok: true; proposal: NeedKitProposal; source: string } | AiFallback>('/api/ai/need-kit', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateNeedItem: (id: string, payload: { title?: string; quantityWanted?: number }) =>
+    apiRequest<{ needItem: NeedItem }>(`/api/need-items/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
   listVolunteers: () => apiRequest<{ volunteers: VolunteerPublicSummary[] }>('/api/volunteers'),
 };

@@ -3,14 +3,14 @@ import cors from 'cors';
 import express from 'express';
 import { HYDERABAD_LOCALITIES } from '../shared/constants';
 import {
-  createNeedSchema,
   createOrganisationSchema,
   loginSchema,
   reviewOrganisationSchema,
   signupSchema,
   updateSelfRolesSchema,
 } from '../shared/schemas';
-import type { Listing, Need, NeedItem, Organisation, PublicListing, User, VolunteerProfile } from '../shared/types';
+import type { Organisation, User, VolunteerProfile } from '../shared/types';
+import { type AiProvider, createSimulatorProvider } from './aiProvider';
 import {
   type AuthenticatedRequest,
   attachAuthMiddleware,
@@ -19,30 +19,30 @@ import {
   sanitizeUser,
   signAuthToken,
 } from './auth';
+import { registerListingRoutes } from './routes/listings';
+import { registerNeedRoutes } from './routes/needs';
 import { type LocalStore, hashPassword, verifyPassword } from './store';
 
 export interface LocalAppOptions {
   enableDemoSwitch?: boolean;
-}
-
-function redactListing(listing: Listing, viewerId?: string): PublicListing | Listing {
-  if (viewerId && listing.donorId === viewerId) {
-    return listing;
-  }
-  const { addressPrivate: _addr, lat: _lat, lng: _lng, ...safe } = listing;
-  return safe;
+  /** AI/moderation provider. Defaults to the offline simulator. */
+  ai?: AiProvider;
 }
 
 export function createLocalApp(store: LocalStore, options: LocalAppOptions = {}) {
   const app = express();
-  const enableDemoSwitch = options.enableDemoSwitch ?? process.env.VITE_RUNTIME_MODE !== 'aws';
+  const enableDemoSwitch =
+    options.enableDemoSwitch ?? (process.env.VITE_RUNTIME_MODE !== 'aws' && process.env.NODE_ENV !== 'production');
+  const ai = options.ai ?? createSimulatorProvider();
 
+  const smallJson = express.json({ limit: '1mb' });
+  const photoJson = express.json({ limit: '8mb' }); // 5 MB image as base64
   app.use(cors());
-  app.use(express.json({ limit: '1mb' }));
+  app.use((req, res, next) => (req.path === '/api/listings/photo' ? photoJson : smallJson)(req, res, next));
   app.use(attachAuthMiddleware(store));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, mode: 'local', region: 'ap-south-1' });
+    res.json({ ok: true, mode: 'local', region: 'ap-south-1', ai: ai.name });
   });
 
   // --- AUTH ---
@@ -67,7 +67,7 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
       return;
     }
 
-    const coords = HYDERABAD_LOCALITIES[data.area] ?? HYDERABAD_LOCALITIES.Madhapur;
+    const coords = HYDERABAD_LOCALITIES[data.area];
     const userId = `usr-${crypto.randomUUID()}`;
     const newUser: User = {
       id: userId,
@@ -270,8 +270,16 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
       return;
     }
 
+    const existing = store
+      .getState()
+      .organisations.find((o) => o.ownerId === user.id && o.status !== 'rejected');
+    if (existing) {
+      res.status(409).json({ error: `You already registered ${existing.name}. One organisation per staff account.` });
+      return;
+    }
+
     const data = parsed.data;
-    const coords = HYDERABAD_LOCALITIES[data.area] ?? HYDERABAD_LOCALITIES.Madhapur;
+    const coords = HYDERABAD_LOCALITIES[data.area];
     const newOrg: Organisation = {
       id: `org-${crypto.randomUUID()}`,
       ownerId: user.id,
@@ -316,18 +324,6 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
     res.json({ organisation: org });
   });
 
-  app.post('/api/admin/listings/:id/remove', requireRole('admin'), (req: AuthenticatedRequest, res) => {
-    const state = store.getState();
-    const listing = state.listings.find((l) => l.id === req.params.id);
-    if (!listing) {
-      res.status(404).json({ error: 'Listing not found' });
-      return;
-    }
-    listing.status = 'removed';
-    store.save();
-    res.json({ listing: redactListing(listing, req.currentUser?.id) });
-  });
-
   app.post('/api/admin/seed', requireRole('admin'), (_req: AuthenticatedRequest, res) => {
     const state = store.resetDemoData();
     res.json({
@@ -341,96 +337,25 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
     });
   });
 
-  // --- NEEDS (ENFORCES ORG APPROVAL) ---
-  app.get('/api/needs', (req: AuthenticatedRequest, res) => {
+  registerNeedRoutes(app, store, ai);
+  registerListingRoutes(app, store, ai);
+
+  // Signed-in users see the roster; free slots and skills only go to orgs, admins and the volunteer themself.
+  app.get('/api/volunteers', requireAuth, (req: AuthenticatedRequest, res) => {
     const state = store.getState();
-    const user = req.currentUser;
-    const isAdmin = user?.roles.includes('admin');
-    const approvedOrgIds = new Set(
-      state.organisations
-        .filter((o) => isAdmin || o.status === 'approved' || (user && o.ownerId === user.id))
-        .map((o) => o.id),
-    );
-    const needs = state.needs.filter((n) => approvedOrgIds.has(n.orgId));
-    const needIds = new Set(needs.map((n) => n.id));
-    const needItems = state.needItems.filter((ni) => needIds.has(ni.needId));
-    res.json({ needs, needItems });
-  });
-
-  app.post('/api/needs', requireAuth, (req: AuthenticatedRequest, res) => {
-    const parsed = createNeedSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid need payload' });
-      return;
-    }
-
-    const user = req.currentUser!;
-    if (!user.roles.includes('organisation')) {
-      res.status(403).json({ error: 'Only verified organisation accounts can post needs.' });
-      return;
-    }
-
-    const state = store.getState();
-    const org = state.organisations.find((o) => o.id === parsed.data.orgId);
-    if (!org) {
-      res.status(404).json({ error: 'Organisation not found.' });
-      return;
-    }
-    if (org.ownerId !== user.id) {
-      res.status(403).json({ error: 'You do not own this organisation.' });
-      return;
-    }
-    if (org.status !== 'approved') {
-      res.status(403).json({
-        error: `Organisation status is '${org.status}'. Unapproved organisations cannot post needs or requests.`,
-      });
-      return;
-    }
-
-    const needId = `need-${crypto.randomUUID()}`;
-    const newNeed: Need = {
-      id: needId,
-      orgId: org.id,
-      title: parsed.data.title,
-      urgency: parsed.data.urgency,
-      status: 'open',
-      isDemo: false,
-      createdAt: new Date().toISOString(),
-    };
-    const newItems: NeedItem[] = parsed.data.items.map((item) => ({
-      id: `ni-${crypto.randomUUID()}`,
-      needId,
-      orgId: org.id,
-      category: item.category,
-      title: item.title,
-      quantityWanted: item.quantityWanted,
-      quantityPledged: 0,
-      quantityReceived: 0,
-    }));
-
-    state.needs.unshift(newNeed);
-    state.needItems.push(...newItems);
-    store.save();
-    res.status(201).json({ need: newNeed, items: newItems });
-  });
-
-  // --- LISTINGS & VOLUNTEERS (PRIVACY-SAFE) ---
-  app.get('/api/listings', (req: AuthenticatedRequest, res) => {
-    const state = store.getState();
-    const viewerId = req.currentUser?.id;
-    const isAdmin = req.currentUser?.roles.includes('admin');
-    const visible = state.listings
-      .filter((l) => isAdmin || (l.status !== 'removed' && (l.status !== 'draft' || l.donorId === viewerId)))
-      .map((l) => redactListing(l, viewerId));
-    res.json({ listings: visible });
-  });
-
-  app.get('/api/volunteers', (_req, res) => {
-    const state = store.getState();
+    const viewer = req.currentUser!;
+    const seesDetails = viewer.roles.includes('admin') || viewer.roles.includes('organisation');
     const volunteers = state.volunteerProfiles.map((vp) => {
       const user = state.users.find((u) => u.id === vp.userId);
+      const full = seesDetails || vp.userId === viewer.id;
       return {
-        ...vp,
+        userId: vp.userId,
+        helpTypes: vp.helpTypes,
+        hours: vp.hours,
+        adultConfirmed18Plus: vp.adultConfirmed18Plus,
+        isDemo: vp.isDemo,
+        freeSlots: full ? vp.freeSlots : [],
+        skills: full ? vp.skills : [],
         name: user?.name ?? 'Volunteer',
         area: user?.area ?? 'Hyderabad',
       };

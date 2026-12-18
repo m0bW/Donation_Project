@@ -9,8 +9,13 @@ const cognito = new CognitoIdentityProviderClient({});
 /**
  * Default every confirmed sign-up to the `donor` Cognito group.
  * Never grants `admin` from user attributes or client payload.
+ * The User profile record is created on first sign-in by the `assignSelfRoles`
+ * mutation (keeps the auth stack free of a dependency on the data stack).
  */
 export const handler: PostConfirmationTriggerHandler = async (event) => {
+  if (event.triggerSource !== 'PostConfirmation_ConfirmSignUp') {
+    return event;
+  }
   await cognito.send(
     new AdminAddUserToGroupCommand({
       UserPoolId: event.userPoolId,
@@ -18,6 +23,5 @@ export const handler: PostConfirmationTriggerHandler = async (event) => {
       GroupName: 'donor',
     }),
   );
-
   return event;
 };

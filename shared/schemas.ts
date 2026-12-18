@@ -7,6 +7,7 @@ import {
   SELF_ASSIGNABLE_ROLES,
   VOLUNTEER_HELP_TYPES,
 } from './constants';
+import { findGovernmentId } from './safety';
 
 export function containsProhibitedContent(text: string): string | null {
   const lower = text.toLowerCase();
@@ -34,12 +35,12 @@ export const selfAssignableRoleSchema = z.enum(SELF_ASSIGNABLE_ROLES, {
 export const areaSchema = z
   .string()
   .trim()
-  .min(2)
-  .max(80)
-  .refine(
-    (val) => HYDERABAD_AREA_NAMES.includes(val) || val.length >= 2,
-    'Please specify a valid Hyderabad locality.',
-  );
+  .refine((val) => HYDERABAD_AREA_NAMES.includes(val), {
+    message: `Choose a Hyderabad locality: ${HYDERABAD_AREA_NAMES.join(', ')}.`,
+  });
+
+const noGovernmentId = (t: string) => !findGovernmentId(t);
+const NO_ID_MESSAGE = 'Remove ID numbers (Aadhaar, PAN, voter ID, passport) from the text.';
 
 export const signupSchema = z
   .object({
@@ -103,7 +104,8 @@ export const createNeedSchema = z.object({
     .max(140)
     .refine((t) => !containsProhibitedContent(t), {
       message: 'Needs cannot ask for money, cooked food, or medicines.',
-    }),
+    })
+    .refine(noGovernmentId, { message: NO_ID_MESSAGE }),
   urgency: z.enum(['low', 'medium', 'high']),
   items: z
     .array(
@@ -120,7 +122,9 @@ export const createNeedSchema = z.object({
         quantityWanted: z.number().int().min(1).max(500),
       }),
     )
-    .min(1, 'Add at least one need item'),
+    .min(1, 'Add at least one need item')
+    .max(12, 'Keep a need to 12 items or fewer'),
+  aiAssisted: z.boolean().optional(),
 });
 
 export const listingDraftSchema = z.object({
@@ -134,7 +138,8 @@ export const listingDraftSchema = z.object({
     .max(100)
     .refine((t) => !containsProhibitedContent(t), {
       message: 'Listings cannot include money, cooked food, or medicines.',
-    }),
+    })
+    .refine(noGovernmentId, { message: NO_ID_MESSAGE }),
   description: z
     .string()
     .trim()
@@ -142,5 +147,32 @@ export const listingDraftSchema = z.object({
     .max(500)
     .refine((t) => !containsProhibitedContent(t), {
       message: 'Listings cannot include money, cooked food, or medicines.',
-    }),
+    })
+    .refine(noGovernmentId, { message: NO_ID_MESSAGE }),
+});
+
+export const createListingSchema = listingDraftSchema.extend({
+  photoKeys: z.array(z.string().min(1)).max(4).default([]),
+  pickupSlot: z.string().trim().max(40).optional(),
+  addressPrivate: z.string().trim().max(200).refine(noGovernmentId, { message: NO_ID_MESSAGE }).optional(),
+  aiAssisted: z.boolean().optional(),
+});
+
+export const updateNeedItemSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(2)
+      .max(100)
+      .refine((t) => !containsProhibitedContent(t), { message: 'Items cannot include money, cooked food, or medicines.' })
+      .optional(),
+    quantityWanted: z.number().int().min(1).max(500).optional(),
+  })
+  .refine((v) => v.title !== undefined || v.quantityWanted !== undefined, { message: 'Nothing to update.' });
+
+export const photoUploadSchema = z.object({
+  fileName: z.string().trim().min(1).max(160),
+  mimeType: z.string().min(1),
+  dataBase64: z.string().min(1),
 });
