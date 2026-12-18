@@ -1,5 +1,6 @@
 import type { ListingAiDraft, NeedKitProposal } from '../../shared/ai';
 import type { AllowedCategory, ItemCondition, SelfAssignableRole, VolunteerHelpType } from '../../shared/constants';
+import type { ImpactSummary } from '../../shared/impact';
 import type { ModerationReason } from '../../shared/safety';
 import type {
   CustodyCodesResponse,
@@ -242,4 +243,8 @@ export const api = {
 
   seedSampleHandoffs: () =>
     apiRequest<{ created: number; requestIds?: string[] }>('/api/dev/seed-sample-handoffs', { method: 'POST' }),
+
+  // Flow 8
+  getImpact: (includeDemo = true) =>
+    apiRequest<ImpactSummary>(`/api/impact?includeDemo=${includeDemo ? 'true' : 'false'}`),
 };

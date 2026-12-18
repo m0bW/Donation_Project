@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
+  BarChart3,
   Building2,
   HandHeart,
   HeartHandshake,
@@ -29,6 +30,7 @@ function useNavItems(): NavItem[] {
     { to: '/needs', label: 'Needs', icon: HeartHandshake },
     { to: '/volunteer', label: 'Volunteer', icon: HandHeart },
     { to: '/org', label: 'Organisation', icon: Building2 },
+    { to: '/impact', label: 'Impact', icon: BarChart3 },
   ];
   if (user?.roles.includes('admin')) items.push({ to: '/admin', label: 'Admin', icon: ShieldCheck });
   return items;
@@ -205,8 +207,8 @@ export function Layout({ children }: { children: ReactNode }) {
               to={to}
               className={({ isActive }) =>
                 cx(
-                  'type-compact relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pt-2.5 pb-2 text-[12px]',
-                  isActive ? 'text-neel-600 before:absolute before:inset-x-4 before:top-0 before:h-[3px] before:bg-haldi-500' : 'text-ink-500',
+                  'type-compact relative flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 pt-2.5 pb-2 text-[11px] sm:px-1 sm:text-[12px]',
+                  isActive ? 'text-neel-600 before:absolute before:inset-x-3 before:top-0 before:h-[3px] before:bg-haldi-500 sm:before:inset-x-4' : 'text-ink-500',
                 )
               }
             >

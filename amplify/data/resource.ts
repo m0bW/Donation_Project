@@ -343,6 +343,13 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),
+
+    getImpactSummary: a
+      .query()
+      .arguments({ includeDemo: a.boolean() })
+      .returns(a.json())
+      .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
   })
   .authorization((allow) => [allow.resource(secureApi), allow.resource(aiAssist).to(['query'])]);
 

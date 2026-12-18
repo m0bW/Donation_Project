@@ -21,6 +21,7 @@ import {
 } from './auth';
 import { registerChatRoutes } from './routes/chat';
 import { registerCustodyRoutes } from './routes/custody';
+import { registerImpactRoutes } from './routes/impact';
 import { registerListingRoutes } from './routes/listings';
 import { registerNeedRoutes } from './routes/needs';
 import { type LocalStore, hashPassword, verifyPassword } from './store';
@@ -343,6 +344,7 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
   registerListingRoutes(app, store, ai);
   registerCustodyRoutes(app, store, { enableDemoSwitch });
   registerChatRoutes(app, store);
+  registerImpactRoutes(app, store);
 
   // Signed-in users see the roster; free slots and skills only go to orgs, admins and the volunteer themself.
   app.get('/api/volunteers', requireAuth, (req: AuthenticatedRequest, res) => {

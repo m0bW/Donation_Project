@@ -4,6 +4,7 @@ import { AuthProvider } from './lib/auth';
 import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
 import { DonorHome } from './pages/DonorHome';
+import { ImpactPage } from './pages/ImpactPage';
 import { NeedsPage } from './pages/NeedsPage';
 import { NewListingPage } from './pages/NewListingPage';
 import { OrgDashboard } from './pages/OrgDashboard';
@@ -23,6 +24,7 @@ export function App() {
             <Route path="/volunteer" element={<VolunteerHome />} />
             <Route path="/org" element={<OrgDashboard />} />
             <Route path="/requests/:id" element={<RequestDetailPage />} />
+            <Route path="/impact" element={<ImpactPage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="*" element={<Navigate to="/donor" replace />} />
