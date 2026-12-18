@@ -22,6 +22,7 @@ import {
   PageHeader,
   Panel,
   SetuBar,
+  TextLink,
   UrgencyBadge,
   inputClass,
 } from '../components/ui';
@@ -395,6 +396,11 @@ function EditableItem({ item, canEdit, onSaved }: { item: NeedItem; canEdit: boo
         )}
       </div>
       <SetuBar item={item} />
+      {canEdit && item.quantityWanted > Math.max(item.quantityPledged, item.quantityReceived) && (
+        <TextLink to={`/matches?needItem=${item.id}`} className="inline-block text-[15px]">
+          Find items for this
+        </TextLink>
+      )}
       {error && <p className="text-xs text-manjistha-700">{error}</p>}
     </li>
   );

@@ -25,6 +25,8 @@ import {
   unwrap,
 } from '../shared/lambdaUtils';
 
+import { matchListingsForNeedItem, matchNeedsForListing } from './matching';
+
 const s3 = new S3Client({});
 
 function manualFallback(reason: string, message: string) {
@@ -112,6 +114,10 @@ export const handler = async (event: ResolverEvent) => {
       return analyzeListingPhoto(event, caller);
     case 'proposeNeedKit':
       return proposeNeedKit(event, caller);
+    case 'matchListingsForNeedItem':
+      return matchListingsForNeedItem(event);
+    case 'matchNeedsForListing':
+      return matchNeedsForListing(event);
     default:
       throw new Error(`Unknown operation ${event.info.fieldName}`);
   }

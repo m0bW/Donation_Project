@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import type { Express, Response } from 'express';
 import { verifyCodeSchema } from '../../shared/schemas';
 import {
@@ -165,79 +164,7 @@ function completeDelivery(state: DatabaseState, reqRecord: DonationRequest, acto
   });
 }
 
-export function registerCustodyRoutes(app: Express, store: LocalStore, options: { enableDemoSwitch?: boolean } = {}) {
-  // Dev-only helper so reviewers can try Flow 6 & 7 in the browser before Phase 4-5 merges.
-  app.post('/api/dev/seed-sample-handoffs', requireAuth, (_req: AuthenticatedRequest, res) => {
-    if (!options.enableDemoSwitch) {
-      return fail(res, 403, 'Sample handoff creation is only enabled in local dev mode.');
-    }
-    const state = store.getState();
-    const existing = state.requests.find((r) => r.id === 'demo-req-volunteer' || r.id === 'demo-req-self');
-    if (existing) {
-      return res.json({ created: 0, message: 'Sample handoffs already exist.' });
-    }
-
-    const now = new Date().toISOString();
-    const volReqId = 'demo-req-volunteer';
-    const volCustody = initCustodyHashes(volReqId, 'volunteer', getCustodySecret());
-    const l1 = state.listings.find((l) => l.id === 'demo-listing-1');
-    if (l1 && l1.status === 'available') l1.status = 'reserved';
-
-    const selfReqId = 'demo-req-self';
-    const selfCustody = initCustodyHashes(selfReqId, 'donor', getCustodySecret());
-    const l5 = state.listings.find((l) => l.id === 'demo-listing-5');
-    if (l5 && l5.status === 'available') l5.status = 'reserved';
-
-    state.requests.push(
-      {
-        id: volReqId,
-        listingId: 'demo-listing-1',
-        needItemId: 'demo-ni-1',
-        orgId: 'demo-org-1',
-        donorId: 'demo-donor-1',
-        delivery: 'volunteer',
-        volunteerId: 'demo-vol-2',
-        status: 'accepted',
-        meetingPlace: 'Sneha Balala Nilayam gate, Madhapur',
-        meetingTime: 'Saturday 10:00 AM',
-        ...volCustody,
-        timeline: [
-          { status: 'pending', at: now, actorRole: 'organisation', note: 'Reserved notebooks for Sneha Balala Nilayam.' },
-          { status: 'accepted', at: now, actorRole: 'volunteer', note: 'Meera Nair accepted the pickup.' },
-        ],
-        createdAt: now,
-      },
-      {
-        id: selfReqId,
-        listingId: 'demo-listing-5',
-        needItemId: 'demo-ni-5',
-        orgId: 'demo-org-2',
-        donorId: 'demo-donor-1',
-        delivery: 'donor',
-        status: 'pending',
-        meetingPlace: 'Asha Vidya Foundation reception, Secunderabad',
-        meetingTime: 'Sunday 11:00 AM',
-        ...selfCustody,
-        timeline: [
-          { status: 'pending', at: now, actorRole: 'organisation', note: 'Donor selected self-delivery to Secunderabad.' },
-        ],
-        createdAt: now,
-      },
-    );
-
-    state.messages.push({
-      id: `msg-${crypto.randomUUID()}`,
-      requestId: volReqId,
-      senderId: 'demo-org-owner-1',
-      senderRole: 'organisation',
-      text: 'Thank you Ananya and Meera! Gate security is open from 9:30 AM on Saturday.',
-      createdAt: now,
-    });
-
-    store.save();
-    res.status(201).json({ created: 2, requestIds: [volReqId, selfReqId] });
-  });
-
+export function registerCustodyRoutes(app: Express, store: LocalStore) {
   // List all requests the authenticated user participates in.
   app.get('/api/requests', requireAuth, (req: AuthenticatedRequest, res) => {
     const state = store.getState();

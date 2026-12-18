@@ -129,6 +129,7 @@ export function registerListingRoutes(app: Express, store: LocalStore, ai: AiPro
       description: parsed.data.description,
       area: user.area,
       pickupSlot: parsed.data.pickupSlot,
+      deliveryPreference: parsed.data.deliveryPreference,
       addressPrivate: parsed.data.addressPrivate || user.addressPrivate,
       lat: user.lat,
       lng: user.lng,

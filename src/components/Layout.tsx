@@ -8,8 +8,9 @@ import {
   LogOut,
   PackageOpen,
   ShieldCheck,
+  Menu,
+  Shuffle,
   UserRound,
-  Users,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ function useNavItems(): NavItem[] {
   const items: NavItem[] = [
     { to: '/donor', label: 'Donate', icon: PackageOpen },
     { to: '/needs', label: 'Needs', icon: HeartHandshake },
+    { to: '/matches', label: 'Matches', icon: Shuffle },
     { to: '/volunteer', label: 'Volunteer', icon: HandHeart },
     { to: '/org', label: 'Organisation', icon: Building2 },
     { to: '/impact', label: 'Impact', icon: BarChart3 },
@@ -131,8 +133,11 @@ function AccountButton() {
 export function Layout({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const navItems = useNavItems();
-  const [personasOpen, setPersonasOpen] = useState(false);
-  const tabs = [...navItems, { to: '/auth', label: user ? 'You' : 'Sign in', icon: UserRound }];
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Phones get at most five thumb tabs; the rest live in the top-bar menu.
+  const PRIMARY = ['/donor', '/needs', '/volunteer', '/org'];
+  const tabs = [...navItems.filter((n) => PRIMARY.includes(n.to)), { to: '/auth', label: user ? 'You' : 'Sign in', icon: UserRound }];
+  const menuLinks = navItems.filter((n) => !PRIMARY.includes(n.to));
 
   return (
     <div className="min-h-dvh">
@@ -148,7 +153,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   to={to}
                   className={({ isActive }) =>
                     cx(
-                      'relative flex items-center px-3 text-base font-medium transition-colors',
+                      'relative flex items-center px-2.5 text-base font-medium transition-colors xl:px-3',
                       isActive ? 'text-white after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:bg-haldi-500' : 'text-neel-100 hover:text-white',
                     )
                   }
@@ -160,30 +165,51 @@ export function Layout({ children }: { children: ReactNode }) {
 
             <div className="ml-auto flex items-center gap-3">
               {RUNTIME_MODE === 'local' && (
-                <>
-                  <div className="hidden w-64 lg:block">
-                    <PersonaSelect />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPersonasOpen((v) => !v)}
-                    aria-expanded={personasOpen}
-                    className="type-compact flex items-center gap-1.5 rounded-[var(--radius-control)] border border-white/25 px-2.5 py-1.5 text-[15px] text-white lg:hidden"
-                  >
-                    {personasOpen ? <X className="h-4 w-4" aria-hidden /> : <Users className="h-4 w-4" aria-hidden />}
-                    {user?.isDemo ? user.name.split(' ')[0] : 'Demo'}
-                  </button>
-                </>
+                <div className="hidden w-48 lg:block xl:w-64">
+                  <PersonaSelect />
+                </div>
               )}
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                aria-controls="mobile-menu"
+                className="type-compact flex items-center gap-1.5 rounded-[var(--radius-control)] border border-white/25 px-2.5 py-1.5 text-[15px] text-white lg:hidden"
+              >
+                {menuOpen ? <X className="h-4 w-4" aria-hidden /> : <Menu className="h-4 w-4" aria-hidden />}
+                {user?.isDemo ? user.name.split(' ')[0] : 'Menu'}
+              </button>
               <div className="hidden lg:block">
                 <AccountButton />
               </div>
             </div>
           </div>
-          {personasOpen && (
-            <div className="border-t border-white/15 px-4 py-3 sm:px-6 lg:hidden">
-              <p className="mb-2 text-sm text-neel-100">See the app as a donor, volunteer, organisation or admin.</p>
-              <PersonaSelect onDone={() => setPersonasOpen(false)} />
+          {menuOpen && (
+            <div id="mobile-menu" className="border-t border-white/15 px-4 py-3 sm:px-6 lg:hidden">
+              <nav aria-label="More" className="mb-3 flex flex-wrap gap-2">
+                {menuLinks.map(({ to, label, icon: Icon }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    onClick={() => setMenuOpen(false)}
+                    className={({ isActive }) =>
+                      cx(
+                        'type-compact flex h-10 items-center gap-2 rounded-[var(--radius-control)] px-3 text-[15px]',
+                        isActive ? 'bg-haldi-500 text-ink-950' : 'bg-neel-700 text-white',
+                      )
+                    }
+                  >
+                    <Icon className="h-4 w-4" aria-hidden />
+                    {label}
+                  </NavLink>
+                ))}
+              </nav>
+              {RUNTIME_MODE === 'local' && (
+                <>
+                  <p className="mb-2 text-sm text-neel-100">See the app as a donor, volunteer, organisation or admin.</p>
+                  <PersonaSelect onDone={() => setMenuOpen(false)} />
+                </>
+              )}
             </div>
           )}
         </div>

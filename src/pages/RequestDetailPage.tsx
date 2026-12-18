@@ -7,6 +7,10 @@ import { RequestChat } from '../components/RequestChat';
 import { Badge, EmptyState, Notice, PageHeader, Panel, SetuBar, Spinner } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { slotLabel } from '../components/cards';
+
+const BACK_TO = { donor: '/donor', volunteer: '/volunteer', organisation: '/org' } as const;
+const BACK_LABEL = { donor: 'Donate', volunteer: 'Volunteer', organisation: 'your organisation' } as const;
 
 const STATUS_BADGE: Record<RequestDetailView['status'], { label: string; tone: 'neel' | 'haldi' | 'neem' | 'manjistha' }> = {
   pending: { label: 'Waiting for handoff', tone: 'neel' },
@@ -146,15 +150,15 @@ export function RequestDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/donor" className="inline-flex items-center gap-1.5 text-sm font-semibold text-neel-600 hover:underline">
+      <Link to={BACK_TO[request.viewerRole]} className="inline-flex items-center gap-1.5 text-sm font-semibold text-neel-600 hover:underline">
         <ArrowLeft className="h-4 w-4" aria-hidden />
-        Back to overview
+        Back to {BACK_LABEL[request.viewerRole]}
       </Link>
 
       <PageHeader
         eyebrow={<Badge tone={badge.tone}>{badge.label}</Badge>}
         title={request.listingTitle}
-        description={`${request.listingQuantity} items for ${request.orgName} (${request.orgArea}) • Viewing as ${request.viewerRole}`}
+        description={`${request.listingQuantity} items for ${request.orgName}, ${request.orgArea}. You are the ${request.viewerRole === 'organisation' ? 'receiving home' : request.viewerRole}.`}
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
@@ -205,7 +209,7 @@ export function RequestDetailPage() {
 
             {(request.meetingPlace || request.meetingTime) && (
               <p className="mt-3 text-sm text-ink-500">
-                Schedule note: {[request.meetingPlace, request.meetingTime].filter(Boolean).join(' • ')}
+                When and where: {[request.meetingPlace, slotLabel(request.meetingTime) ?? request.meetingTime].filter(Boolean).join(', ')}
               </p>
             )}
           </Panel>

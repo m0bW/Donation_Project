@@ -118,7 +118,8 @@ export function haversineDistanceKm(
 export function getRemainingNeedQuantity(
   item: Pick<NeedItem, 'quantityWanted' | 'quantityPledged' | 'quantityReceived'>,
 ): number {
-  return Math.max(0, item.quantityWanted - item.quantityPledged - item.quantityReceived);
+  // quantityPledged is cumulative (it already includes received items), so never subtract both.
+  return Math.max(0, item.quantityWanted - Math.max(item.quantityPledged, item.quantityReceived));
 }
 
 export function sanitizeListingForPublic(listing: Listing): PublicListing {

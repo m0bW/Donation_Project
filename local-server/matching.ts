@@ -1,6 +1,7 @@
 import {
   MAX_MATCH_CANDIDATES,
   applyDeterministicDistanceOrder,
+  getRemainingNeedQuantity,
   buildBedrockListingMatchPrompt,
   buildBedrockNeedMatchPrompt,
   parseAndApplyAiRankings,
@@ -67,6 +68,17 @@ function countSharedTokens(a: Set<string>, b: Set<string>): string[] {
   return shared;
 }
 
+/** Real Bedrock ranking (LOCAL_USE_AWS_AI=true). Any error or invalid JSON falls back to distance order. */
+export function createBedrockMatchRanker(): MatchRanker {
+  return {
+    sourceName: 'bedrock',
+    async rank(prompt) {
+      const aws = await import('../shared/server/awsAi');
+      return aws.rankMatchesWithBedrock(prompt);
+    },
+  };
+}
+
 /**
  * Deterministic local AI simulator used when VITE_RUNTIME_MODE=local and no Bedrock credentials are active.
  * Produces strict JSON matching `matchRankingResponseSchema` so the full Zod validation and fallback path runs locally.
@@ -77,12 +89,7 @@ export function createLocalSmartRanker(): MatchRanker {
     async rank(_prompt, context) {
       if (context.kind === 'listings') {
         const targetTokens = tokenize(`${context.need.title} ${context.needItem.title}`);
-        const remaining = Math.max(
-          0,
-          context.needItem.quantityWanted -
-            context.needItem.quantityPledged -
-            context.needItem.quantityReceived,
-        );
+        const remaining = getRemainingNeedQuantity(context.needItem);
 
         const scored = context.candidates.map((c) => {
           const candTokens = tokenize(`${c.listing.title} ${c.listing.description}`);

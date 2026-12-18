@@ -79,6 +79,7 @@ export interface NeedItem {
   category: AllowedCategory;
   title: string;
   quantityWanted: number;
+  /** Cumulative: everything promised so far, INCLUDING what has already been received. */
   quantityPledged: number;
   quantityReceived: number;
 }
@@ -94,6 +95,8 @@ export interface Listing {
   description: string;
   area: string;
   pickupSlot?: string;
+  /** Donor's choice: drop it off themselves, or have an 18+ volunteer collect it. */
+  deliveryPreference?: DeliveryMode;
   addressPrivate?: string;
   lat?: number;
   lng?: number;

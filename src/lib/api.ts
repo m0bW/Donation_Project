@@ -102,6 +102,7 @@ export interface ListingInput {
   title: string;
   description: string;
   pickupSlot?: string;
+  deliveryPreference?: 'volunteer' | 'donor';
   addressPrivate?: string;
   aiAssisted?: boolean;
 }
@@ -284,8 +285,6 @@ export const api = {
   getStreamToken: (id: string) =>
     apiRequest<{ streamToken: string }>(`/api/requests/${id}/stream-token`, { method: 'POST' }),
 
-  seedSampleHandoffs: () =>
-    apiRequest<{ created: number; requestIds?: string[] }>('/api/dev/seed-sample-handoffs', { method: 'POST' }),
 
   // Flow 8
   getImpact: (includeDemo = true) =>

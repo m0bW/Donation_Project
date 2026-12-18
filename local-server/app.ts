@@ -346,7 +346,7 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
   registerListingRoutes(app, store, ai);
   registerMatchingRoutes(app, store, options);
   registerRequestRoutes(app, store, options);
-  registerCustodyRoutes(app, store, { enableDemoSwitch });
+  registerCustodyRoutes(app, store);
   registerChatRoutes(app, store);
   registerImpactRoutes(app, store);
 

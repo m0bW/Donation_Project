@@ -41,6 +41,15 @@ secureLambda.addToRolePolicy(
   }),
 );
 
+// secure-api: conditional writes on the tables that need atomicity (reserve, claim, pickup timeout).
+const tables = backend.data.resources.tables;
+backend.secureApi.addEnvironment('LISTING_TABLE', tables['Listing'].tableName);
+backend.secureApi.addEnvironment('REQUEST_TABLE', tables['Request'].tableName);
+backend.secureApi.addEnvironment('NEED_ITEM_TABLE', tables['NeedItem'].tableName);
+tables['Listing'].grantReadWriteData(secureLambda);
+tables['Request'].grantReadWriteData(secureLambda);
+tables['NeedItem'].grantReadWriteData(secureLambda);
+
 // ai-assist: read/tag/delete listing photos, Rekognition moderation, Bedrock Converse (Nova Lite via APAC profile).
 const aiLambda = backend.aiAssist.resources.lambda;
 const account = Stack.of(aiLambda).account;

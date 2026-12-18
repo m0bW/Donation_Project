@@ -40,6 +40,13 @@ import {
   requireGroup,
   unwrap,
 } from '../shared/lambdaUtils';
+import { listAll } from '../shared/lambdaUtils';
+import {
+  acceptDeliveryRequestLambda,
+  listDeliveryFeedLambda,
+  reserveListingLambda,
+  updateVolunteerProfileLambda,
+} from './phase45';
 
 const cognito = new CognitoIdentityProviderClient({});
 const s3 = new S3Client({});
@@ -299,6 +306,7 @@ async function createListingSecure(event: ResolverEvent, caller: Caller) {
       description: parsed.data.description,
       area: user.area,
       pickupSlot: parsed.data.pickupSlot,
+      deliveryPreference: parsed.data.deliveryPreference,
       status: 'available',
       aiAssisted: parsed.data.aiAssisted ?? false,
     }),
@@ -587,20 +595,6 @@ async function verifyCertificate(event: ResolverEvent) {
   return cert ? { volunteerName: cert.volunteerName, hours: cert.hours, issuedAt: cert.issuedAt } : null;
 }
 
-async function listAll<T>(
-  fetchPage: (nextToken?: string | null) => Promise<{ data: T[]; nextToken?: string | null; errors?: { message: string }[] }>,
-  what: string,
-): Promise<T[]> {
-  const all: T[] = [];
-  let nextToken: string | null | undefined;
-  do {
-    const res = await fetchPage(nextToken);
-    if (res.errors?.length) throw new Error(`${what} failed: ${res.errors[0].message}`);
-    all.push(...res.data);
-    nextToken = res.nextToken;
-  } while (nextToken);
-  return all;
-}
 
 async function getImpactSummary(event: ResolverEvent) {
   const client = await getDataClient();
@@ -642,12 +636,24 @@ export const handler = async (event: ResolverEvent) => {
     case 'createListingSecure':
       return createListingSecure(event, getCaller(event));
     case 'listMyRequests': {
+      // Donor, assigned volunteer AND the owning organisation all see the request (all pages).
       const caller = getCaller(event);
       const client = await getDataClient();
-      const all = unwrap(await client.models.Request.list(), 'List requests');
-      const mine = all.filter((r) => r.donorId === caller.sub || r.volunteerId === caller.sub);
-      return mine;
+      const [all, orgs] = await Promise.all([
+        listAll((nextToken) => client.models.Request.list({ limit: 500, nextToken }), 'List requests'),
+        listAll((nextToken) => client.models.Organisation.list({ filter: { ownerId: { eq: caller.sub } }, limit: 500, nextToken }), 'List organisations'),
+      ]);
+      const myOrgIds = new Set(orgs.map((o) => o.id));
+      return all.filter((r) => r.donorId === caller.sub || r.volunteerId === caller.sub || myOrgIds.has(r.orgId));
     }
+    case 'updateVolunteerProfile':
+      return updateVolunteerProfileLambda(event, getCaller(event));
+    case 'reserveListing':
+      return reserveListingLambda(event, getCaller(event));
+    case 'acceptDeliveryRequest':
+      return acceptDeliveryRequestLambda(event, getCaller(event));
+    case 'listDeliveryFeed':
+      return listDeliveryFeedLambda(event, getCaller(event));
     case 'getRequestDetail':
       return getRequestDetailLambda(event, getCaller(event));
     case 'getRequestCodes':

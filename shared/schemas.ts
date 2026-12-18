@@ -154,6 +154,7 @@ export const listingDraftSchema = z.object({
 export const createListingSchema = listingDraftSchema.extend({
   photoKeys: z.array(z.string().min(1)).max(4).default([]),
   pickupSlot: z.string().trim().max(40).optional(),
+  deliveryPreference: z.enum(['donor', 'volunteer']).default('volunteer'),
   addressPrivate: z.string().trim().max(200).refine(noGovernmentId, { message: NO_ID_MESSAGE }).optional(),
   aiAssisted: z.boolean().optional(),
 });
@@ -206,7 +207,8 @@ export const volunteerProfileSchema = z.object({
 export const reserveListingSchema = z.object({
   listingId: z.string().min(1, 'Listing ID is required.'),
   needItemId: z.string().min(1, 'Need item ID is required.'),
-  delivery: z.enum(['donor', 'volunteer']),
+  /** Only used when the donor did not choose; the donor's listing preference always wins. */
+  delivery: z.enum(['donor', 'volunteer']).optional(),
   meetingPlace: z.string().trim().max(160).optional(),
   meetingTime: z.string().trim().max(80).optional(),
 });

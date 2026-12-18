@@ -10,6 +10,12 @@ import {
 import type { AuthenticatedRequest } from '../auth';
 import { type MatchRanker, rankListingCandidates, rankNeedCandidates } from '../matching';
 import type { LocalStore } from '../store';
+import { signMediaUrl } from './listings';
+
+/** Match payloads carry public listings: add short-lived photo URLs like every other listing response. */
+function withPhotos<T extends { photoKeys: string[] }>(listing: T): T & { photoUrls: string[] } {
+  return { ...listing, photoUrls: listing.photoKeys.map((k) => signMediaUrl(k)) };
+}
 
 export interface MatchingOptions {
   matchRanker?: MatchRanker;
@@ -83,7 +89,7 @@ export function registerMatchingRoutes(app: Express, store: LocalStore, options:
       maxCandidates: MAX_MATCH_CANDIDATES,
       source: ranked.source,
       fallbackReason: ranked.fallbackReason,
-      matches: ranked.matches,
+      matches: ranked.matches.map((m) => ({ ...m, listing: withPhotos(m.listing) })),
     });
   });
 
@@ -132,7 +138,7 @@ export function registerMatchingRoutes(app: Express, store: LocalStore, options:
     });
 
     res.json({
-      listing: publicListing,
+      listing: withPhotos(publicListing),
       radiusKm,
       candidateCount: candidates.length,
       maxCandidates: MAX_MATCH_CANDIDATES,

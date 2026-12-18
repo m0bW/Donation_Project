@@ -1,434 +1,395 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  AlertCircle,
-  ArrowRightLeft,
-  Building2,
-  CheckCircle2,
-  Compass,
-  MapPin,
-  PackageCheck,
-  Sparkles,
-  Truck,
-} from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { MapPin } from 'lucide-react';
+import { CATEGORY_LABELS, CONDITION_LABELS } from '../../shared/constants';
 import type { Need, NeedItem, Organisation, PublicListing } from '../../shared/types';
 import {
-  api,
-  type ListingMatchesResponse,
-  type NeedItemMatchesResponse,
-} from '../lib/api';
+  Badge,
+  Button,
+  CategoryGlyph,
+  EmptyState,
+  Field,
+  Notice,
+  PageHeader,
+  SetuBar,
+  Spinner,
+  TextLink,
+  ToggleChip,
+  cx,
+  inputClass,
+} from '../components/ui';
+import { slotLabel } from '../components/cards';
+import { api, type ListingMatchesResponse, type NeedItemMatchesResponse } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
 const RADIUS_OPTIONS = [5, 10, 15, 25, 50] as const;
 
+type Direction = 'need' | 'listing';
+
+function remaining(i: NeedItem) {
+  return Math.max(0, i.quantityWanted - Math.max(i.quantityPledged, i.quantityReceived));
+}
+
+function SourceNote({ source, reason, aiRequested, count }: { source: string; reason?: string; aiRequested: boolean; count: number }) {
+  if (count === 0) return null;
+  if (source === 'distance-fallback') {
+    if (!aiRequested) return <Badge>Nearest first</Badge>;
+    return <Notice tone="warning">Showing nearest first. The AI ranking was not used{reason ? ` (${reason})` : ''}.</Notice>;
+  }
+  return <Badge tone="haldi">{source === 'bedrock' ? 'Ranked by Bedrock AI' : 'Ranked by the local AI simulator'}</Badge>;
+}
+
+function DeliveryNote({ listing }: { listing: PublicListing }) {
+  if (listing.deliveryPreference === 'donor') return <Badge tone="neel">Donor will drop it off</Badge>;
+  if (listing.deliveryPreference === 'volunteer') return <Badge tone="neel">Needs a volunteer to collect</Badge>;
+  return <Badge>Delivery not chosen by donor</Badge>;
+}
+
 export function MatchesPage() {
   const { user, organisations } = useAuth();
-  const [direction, setDirection] = useState<'need-to-listings' | 'listing-to-needs'>('need-to-listings');
-  const [radiusKm, setRadiusKm] = useState<number>(15);
-  const [useFallbackOnly, setUseFallbackOnly] = useState(false);
-  const [deliveryMode, setDeliveryMode] = useState<'volunteer' | 'donor'>('volunteer');
-  const [reservingId, setReservingId] = useState<string | null>(null);
-  const [reserveSuccess, setReserveSuccess] = useState<string | null>(null);
-
+  const [params, setParams] = useSearchParams();
   const [needs, setNeeds] = useState<Need[]>([]);
-  const [needItems, setNeedItems] = useState<NeedItem[]>([]);
+  const [items, setItems] = useState<NeedItem[]>([]);
   const [orgs, setOrgs] = useState<Organisation[]>([]);
   const [listings, setListings] = useState<PublicListing[]>([]);
+  const [radiusKm, setRadiusKm] = useState(15);
+  const [aiRanking, setAiRanking] = useState(true);
+  const [fallbackDelivery, setFallbackDelivery] = useState<'volunteer' | 'donor'>('volunteer');
+  const [needResult, setNeedResult] = useState<NeedItemMatchesResponse | null>(null);
+  const [listingResult, setListingResult] = useState<ListingMatchesResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [matching, setMatching] = useState(false);
+  const [reservingId, setReservingId] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
-  const [selectedNeedItemId, setSelectedNeedItemId] = useState<string>('');
-  const [selectedListingId, setSelectedListingId] = useState<string>('');
-
-  const [needMatches, setNeedMatches] = useState<NeedItemMatchesResponse | null>(null);
-  const [listingMatches, setListingMatches] = useState<ListingMatchesResponse | null>(null);
-
-  const [loadingBase, setLoadingBase] = useState(true);
-  const [loadingMatches, setLoadingMatches] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    Promise.all([api.listNeeds(), api.listOrganisations(), api.listListings()])
-      .then(([nRes, oRes, lRes]) => {
-        const approvedOrgIds = new Set(
-          oRes.organisations.filter((o) => o.status === 'approved').map((o) => o.id),
-        );
-        const openNeedIds = new Set(
-          nRes.needs
-            .filter((n) => n.status === 'open' && approvedOrgIds.has(n.orgId))
-            .map((n) => n.id),
-        );
-        const matchableItems = nRes.needItems.filter(
-          (ni) => openNeedIds.has(ni.needId) && ni.quantityWanted - ni.quantityPledged - ni.quantityReceived > 0,
-        );
-        const availableListings = lRes.listings.filter((l) => l.status === 'available');
-
-        setNeeds(nRes.needs);
-        setNeedItems(matchableItems);
-        setOrgs(oRes.organisations);
-        setListings(availableListings);
-
-        if (matchableItems[0]) {
-          setSelectedNeedItemId(matchableItems[0].id);
-        }
-        if (availableListings[0]) {
-          setSelectedListingId(availableListings[0].id);
-        }
-      })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load Hyderabad data');
-      })
-      .finally(() => setLoadingBase(false));
-  }, []);
-
-  const orgById = useMemo(() => new Map(orgs.map((o) => [o.id, o])), [orgs]);
-  const needById = useMemo(() => new Map(needs.map((n) => [n.id, n])), [needs]);
-  const ownedApprovedOrgIds = useMemo(
+  const myApprovedOrgIds = useMemo(
     () => new Set(organisations.filter((o) => o.status === 'approved').map((o) => o.id)),
     [organisations],
   );
+  const isOrg = myApprovedOrgIds.size > 0;
 
-  const handleReserve = async (listingId: string, needItemId: string) => {
-    setReservingId(listingId);
-    setReserveSuccess(null);
-    setError(null);
+  const direction: Direction = params.get('listing') ? 'listing' : params.get('needItem') ? 'need' : isOrg ? 'need' : 'listing';
+
+  useEffect(() => {
+    setLoading(true);
+    Promise.all([api.listNeeds(), api.listOrganisations(), api.listListings()])
+      .then(([n, o, l]) => {
+        setNeeds(n.needs);
+        setItems(n.needItems);
+        setOrgs(o.organisations);
+        setListings(l.listings.filter((x) => x.status === 'available'));
+      })
+      .catch((err) => setMessage({ tone: 'error', text: err instanceof Error ? err.message : 'Could not load data.' }))
+      .finally(() => setLoading(false));
+  }, [user?.id]);
+
+  const orgById = useMemo(() => new Map(orgs.map((o) => [o.id, o])), [orgs]);
+  const needById = useMemo(() => new Map(needs.map((n) => [n.id, n])), [needs]);
+
+  // Organisations see their own open items; everyone else can browse every open item.
+  const itemChoices = useMemo(
+    () =>
+      items.filter((i) => {
+        const need = needById.get(i.needId);
+        const org = orgById.get(i.orgId);
+        if (!need || need.status !== 'open' || org?.status !== 'approved' || remaining(i) === 0) return false;
+        return !isOrg || myApprovedOrgIds.has(i.orgId);
+      }),
+    [items, needById, orgById, isOrg, myApprovedOrgIds],
+  );
+  // Donors see their own listings first.
+  const listingChoices = useMemo(() => {
+    const mine = listings.filter((l) => l.donorId === user?.id);
+    return mine.length ? mine : listings;
+  }, [listings, user?.id]);
+
+  const selectedNeedItemId = params.get('needItem') ?? itemChoices[0]?.id ?? '';
+  const selectedListingId = params.get('listing') ?? listingChoices[0]?.id ?? '';
+
+  const run = useCallback(async () => {
+    const mode = aiRanking ? 'ai' : 'fallback';
+    setMatching(true);
     try {
-      const res = await api.reserveListing({
-        listingId,
-        needItemId,
-        delivery: deliveryMode,
-      });
-      setListings((prev) => prev.filter((l) => l.id !== listingId));
-      setReserveSuccess(
-        deliveryMode === 'volunteer'
-          ? `Reserved "${res.listing.title}"! Request is now in the 18+ Volunteer Delivery Feed.`
-          : `Reserved "${res.listing.title}" for donor self-delivery.`,
-      );
-      await runMatch();
+      if (direction === 'need') {
+        setNeedResult(selectedNeedItemId ? await api.matchListingsForNeedItem(selectedNeedItemId, { radiusKm, mode }) : null);
+      } else {
+        setListingResult(selectedListingId ? await api.matchNeedsForListing(selectedListingId, { radiusKm, mode }) : null);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not reserve listing');
+      setMessage({ tone: 'error', text: err instanceof Error ? err.message : 'Matching failed.' });
+    } finally {
+      setMatching(false);
+    }
+  }, [aiRanking, direction, radiusKm, selectedListingId, selectedNeedItemId]);
+
+  useEffect(() => {
+    if (!loading) void run();
+  }, [loading, run]);
+
+  const reserve = async (listing: PublicListing, needItemId: string) => {
+    setReservingId(listing.id);
+    setMessage(null);
+    try {
+      const res = await api.reserveListing({ listingId: listing.id, needItemId, delivery: fallbackDelivery });
+      setListings((ls) => ls.filter((l) => l.id !== listing.id));
+      setItems((is) => is.map((i) => (i.id === res.needItem.id ? res.needItem : i)));
+      setMessage({
+        tone: 'success',
+        text:
+          res.request.delivery === 'volunteer'
+            ? `Reserved "${listing.title}". It is now in the volunteer delivery feed.`
+            : `Reserved "${listing.title}". The donor will drop it off; share your delivery code when they arrive.`,
+      });
+      await run();
+    } catch (err) {
+      setMessage({ tone: 'error', text: err instanceof Error ? err.message : 'Could not reserve.' });
     } finally {
       setReservingId(null);
     }
   };
 
-  const runMatch = useCallback(async () => {
-    if (loadingBase) return;
-    const mode = useFallbackOnly ? 'fallback' : 'ai';
+  const setDirection = (d: Direction) => {
+    const next = new URLSearchParams();
+    if (d === 'need' && selectedNeedItemId) next.set('needItem', selectedNeedItemId);
+    if (d === 'listing' && selectedListingId) next.set('listing', selectedListingId);
+    setParams(next, { replace: true });
+  };
 
-    if (direction === 'need-to-listings') {
-      if (!selectedNeedItemId) {
-        setNeedMatches(null);
-        return;
-      }
-      setLoadingMatches(true);
-      setError(null);
-      try {
-        const res = await api.matchListingsForNeedItem(selectedNeedItemId, { radiusKm, mode });
-        setNeedMatches(res);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to match listings');
-      } finally {
-        setLoadingMatches(false);
-      }
-      return;
-    }
-
-    if (!selectedListingId) {
-      setListingMatches(null);
-      return;
-    }
-    setLoadingMatches(true);
-    setError(null);
-    try {
-      const res = await api.matchNeedsForListing(selectedListingId, { radiusKm, mode });
-      setListingMatches(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to match needs');
-    } finally {
-      setLoadingMatches(false);
-    }
-  }, [direction, loadingBase, radiusKm, selectedListingId, selectedNeedItemId, useFallbackOnly]);
-
-  useEffect(() => {
-    void runMatch();
-  }, [runMatch]);
-
-  const activeResult = direction === 'need-to-listings' ? needMatches : listingMatches;
+  const selectedItem = items.find((i) => i.id === selectedNeedItemId);
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 p-4 text-white shadow-sm">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-bold">Smart Matching (Hyderabad)</h1>
-            <p className="mt-1 text-xs text-emerald-50">
-              Exact category + Haversine distance filter (top 20), ranked with 1-line AI reasoning and automatic
-              distance fallback.
-            </p>
+    <>
+      <PageHeader
+        title="Matches"
+        description="Items within reach of a home's need, in the same category, ranked with a one-line reason. If the AI is slow or unavailable, the nearest items come first."
+      />
+
+      <div className="grid gap-8 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-12">
+        {/* Controls */}
+        <aside className="space-y-6 lg:sticky lg:top-28 lg:self-start">
+          <div role="tablist" aria-label="Match direction" className="flex gap-6 border-b border-wash-300">
+            {(
+              [
+                ['need', 'Items for a need'],
+                ['listing', 'Homes for an item'],
+              ] as const
+            ).map(([d, label]) => (
+              <button
+                key={d}
+                type="button"
+                role="tab"
+                aria-selected={direction === d}
+                onClick={() => setDirection(d)}
+                className={cx(
+                  '-mb-px border-b-[3px] pb-2.5 text-base font-semibold',
+                  direction === d ? 'border-haldi-500 text-ink-900' : 'border-transparent text-ink-500 hover:text-ink-900',
+                )}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/15 px-2.5 py-1.5 text-[11px] font-semibold">
-            <Sparkles className="h-3.5 w-3.5" />
-            Flow 4
-          </span>
-        </div>
-      </div>
 
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => setDirection('need-to-listings')}
-            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              direction === 'need-to-listings' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            <Building2 className="h-3.5 w-3.5" />
-            Items for a Need
-          </button>
-          <button
-            type="button"
-            onClick={() => setDirection('listing-to-needs')}
-            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              direction === 'listing-to-needs' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            <PackageCheck className="h-3.5 w-3.5" />
-            Needs for an Item
-          </button>
-        </div>
-
-        {loadingBase ? (
-          <p className="text-xs text-slate-500">Loading Hyderabad needs and listings…</p>
-        ) : direction === 'need-to-listings' ? (
-          <div>
-            <label htmlFor="need-item-select" className="mb-1 block text-xs font-semibold text-slate-700">
-              Select an Open Need Item ({needItems.length})
-            </label>
-            <select
-              id="need-item-select"
-              value={selectedNeedItemId}
-              onChange={(e) => setSelectedNeedItemId(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
-            >
-              {needItems.map((ni) => {
-                const org = orgById.get(ni.orgId);
-                const need = needById.get(ni.needId);
-                const remaining = ni.quantityWanted - ni.quantityPledged - ni.quantityReceived;
-                return (
-                  <option key={ni.id} value={ni.id}>
-                    [{ni.category}] {ni.title} — {org?.name ?? 'Org'} ({org?.area ?? 'Hyderabad'}) • {remaining} left
-                    {need ? ` (${need.urgency})` : ''}
+          {loading ? (
+            <Spinner label="Loading…" />
+          ) : direction === 'need' ? (
+            <Field label={isOrg ? 'Your need item' : 'Need item'} htmlFor="need-item">
+              <select
+                id="need-item"
+                className={inputClass}
+                value={selectedNeedItemId}
+                onChange={(e) => setParams({ needItem: e.target.value }, { replace: true })}
+              >
+                {itemChoices.length === 0 && <option value="">No open items</option>}
+                {itemChoices.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.title} ({remaining(i)} still needed)
                   </option>
-                );
-              })}
-            </select>
-          </div>
-        ) : (
-          <div>
-            <label htmlFor="listing-select" className="mb-1 block text-xs font-semibold text-slate-700">
-              Select an Available Donor Listing ({listings.length})
-            </label>
-            <select
-              id="listing-select"
-              value={selectedListingId}
-              onChange={(e) => setSelectedListingId(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
-            >
-              {listings.map((l) => (
-                <option key={l.id} value={l.id}>
-                  [{l.category}] {l.title} — {l.area} (Qty {l.quantity})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+                ))}
+              </select>
+            </Field>
+          ) : (
+            <Field label="Item" htmlFor="listing">
+              <select
+                id="listing"
+                className={inputClass}
+                value={selectedListingId}
+                onChange={(e) => setParams({ listing: e.target.value }, { replace: true })}
+              >
+                {listingChoices.length === 0 && <option value="">No available items</option>}
+                {listingChoices.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.title} ({l.area})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-1.5">
-            <Compass className="h-3.5 w-3.5 text-emerald-600" />
-            <span className="text-[11px] font-semibold text-slate-700">Radius:</span>
-            <div className="flex gap-1">
+          <fieldset>
+            <legend className="type-compact mb-2 text-[15px] text-ink-800">Distance from the home</legend>
+            <div className="flex flex-wrap gap-2">
               {RADIUS_OPTIONS.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setRadiusKm(r)}
-                  className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                    radiusKm === r
-                      ? 'border-emerald-600 bg-emerald-50 font-semibold text-emerald-800'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
+                <ToggleChip key={r} active={radiusKm === r} onClick={() => setRadiusKm(r)}>
                   {r} km
-                </button>
+                </ToggleChip>
               ))}
             </div>
-          </div>
+          </fieldset>
 
-          <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-600">
-            <input
-              type="checkbox"
-              checked={useFallbackOnly}
-              onChange={(e) => setUseFallbackOnly(e.target.checked)}
-              className="rounded border-slate-300 text-emerald-600"
-            />
-            <span>Preview distance fallback</span>
-          </label>
-        </div>
-      </div>
+          <fieldset>
+            <legend className="type-compact mb-2 text-[15px] text-ink-800">Order</legend>
+            <div className="flex flex-wrap gap-2">
+              <ToggleChip active={aiRanking} onClick={() => setAiRanking(true)}>
+                Best fit (AI)
+              </ToggleChip>
+              <ToggleChip active={!aiRanking} onClick={() => setAiRanking(false)}>
+                Nearest first
+              </ToggleChip>
+            </div>
+          </fieldset>
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-xs text-red-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+          {direction === 'need' && isOrg && (
+            <Field
+              label="If the donor hasn't chosen delivery"
+              htmlFor="fallback-delivery"
+              hint="The donor's own choice always wins."
+            >
+              <select
+                id="fallback-delivery"
+                className={inputClass}
+                value={fallbackDelivery}
+                onChange={(e) => setFallbackDelivery(e.target.value as 'volunteer' | 'donor')}
+              >
+                <option value="volunteer">Ask an 18+ volunteer to collect</option>
+                <option value="donor">Ask the donor to drop it off</option>
+              </select>
+            </Field>
+          )}
+        </aside>
 
-      {reserveSuccess && (
-        <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{reserveSuccess}</span>
-        </div>
-      )}
+        {/* Results */}
+        <section className="min-w-0 space-y-5" aria-live="polite">
+          {message && <Notice tone={message.tone}>{message.text}</Notice>}
 
-      {activeResult && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] text-slate-600">
-          <div className="flex items-center gap-1.5">
-            <ArrowRightLeft className="h-3.5 w-3.5 text-emerald-600" />
-            <span>
-              <strong>{activeResult.candidateCount}</strong> matches within{' '}
-              <strong>{activeResult.radiusKm} km</strong> (capped at {activeResult.maxCandidates})
-            </span>
-          </div>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
-              activeResult.source === 'distance-fallback'
-                ? 'bg-amber-100 text-amber-800'
-                : 'bg-emerald-100 text-emerald-800'
-            }`}
-          >
-            {activeResult.source === 'bedrock'
-              ? 'Bedrock Nova Lite'
-              : activeResult.source === 'local-ai'
-                ? 'Smart Rank (Local)'
-                : 'Distance Fallback'}
-          </span>
-        </div>
-      )}
+          {direction === 'need' && selectedItem && (
+            <div className="rounded-[var(--radius-card)] bg-white p-5">
+              <p className="text-[15px] text-ink-500">
+                {orgById.get(selectedItem.orgId)?.name}, {needById.get(selectedItem.needId)?.title}
+              </p>
+              <h2 className="type-heading mt-1 mb-3 text-xl">{selectedItem.title}</h2>
+              <SetuBar item={selectedItem} />
+            </div>
+          )}
 
-      {loadingMatches ? (
-        <p className="text-xs text-slate-500">Ranking Hyderabad matches…</p>
-      ) : direction === 'need-to-listings' && needMatches ? (
-        needMatches.matches.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
-            No available <strong>{needMatches.needItem.category}</strong> listings found within {radiusKm} km of{' '}
-            {needMatches.organisation.area}. Try expanding the radius above.
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {needMatches.matches.map((m) => (
-              <article key={m.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-bold text-white">
-                      #{m.rank}
-                    </span>
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-emerald-700">
-                      {m.listing.category}
-                    </span>
-                    <span className="text-[11px] font-medium text-slate-500 capitalize">
-                      {m.listing.condition.replace('_', ' ')} • Qty {m.listing.quantity}
-                    </span>
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700">
-                    <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-                    {m.distanceKm.toFixed(1)} km • {m.listing.area}
-                  </span>
+          {matching ? (
+            <Spinner label="Finding matches…" />
+          ) : direction === 'need' ? (
+            !needResult ? (
+              <EmptyState title="Nothing to match yet">Post a need first, or pick another item.</EmptyState>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-[15px] text-ink-500">
+                    <strong className="text-ink-900">{needResult.matches.length}</strong> items within {needResult.radiusKm} km
+                    {needResult.candidateCount >= needResult.maxCandidates && ` (top ${needResult.maxCandidates})`}
+                  </p>
+                  <SourceNote source={needResult.source} reason={needResult.fallbackReason} aiRequested={aiRanking} count={needResult.matches.length} />
                 </div>
-
-                <h3 className="mt-2 text-sm font-semibold text-slate-900">{m.listing.title}</h3>
-                <p className="mt-1 text-xs text-slate-600">{m.listing.description}</p>
-
-                <div className="mt-2.5 rounded-xl bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
-                  <span className="font-semibold">Why matched: </span>
-                  {m.reason}
-                </div>
-
-                {user?.roles.includes('organisation') && ownedApprovedOrgIds.has(needMatches.organisation.id) && (
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-600">
-                      <Truck className="h-3.5 w-3.5 text-emerald-600" />
-                      <select
-                        aria-label="Delivery mode"
-                        value={deliveryMode}
-                        onChange={(e) => setDeliveryMode(e.target.value as 'volunteer' | 'donor')}
-                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
-                      >
-                        <option value="volunteer">Volunteer pickup</option>
-                        <option value="donor">Donor self-delivery</option>
-                      </select>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={reservingId === m.listing.id}
-                      onClick={() => void handleReserve(m.listing.id, needMatches.needItem.id)}
-                      className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                    >
-                      {reservingId === m.listing.id ? 'Reserving…' : 'Reserve for Need'}
-                    </button>
-                  </div>
+                {needResult.matches.length === 0 ? (
+                  <EmptyState title="No matching items nearby">Try a wider distance.</EmptyState>
+                ) : (
+                  <ol className="space-y-3">
+                    {needResult.matches.map((m) => {
+                      const photo = m.listing.photoUrls?.[0];
+                      const canReserve = myApprovedOrgIds.has(needResult.organisation.id);
+                      return (
+                        <li key={m.id} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-3 rounded-[var(--radius-card)] bg-white p-4 sm:grid-cols-[2.5rem_5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-4">
+                          <span className="type-display text-2xl text-haldi-500">{m.rank}</span>
+                          <div className="hidden h-20 w-20 items-center justify-center overflow-hidden rounded-[var(--radius-control)] bg-wash-100 sm:flex">
+                            {photo ? (
+                              <img src={photo} alt="" className="h-full w-full object-cover" />
+                            ) : (
+                              <CategoryGlyph category={m.listing.category} className="h-8 w-8 text-ink-500" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="type-heading text-lg leading-snug">{m.listing.title}</h3>
+                            <p className="type-compact mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-ink-500">
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="h-3.5 w-3.5" aria-hidden />
+                                {m.listing.area}, {m.distanceKm.toFixed(1)} km
+                              </span>
+                              <span>{m.listing.quantity} items</span>
+                              <span>{CONDITION_LABELS[m.listing.condition]}</span>
+                              {m.listing.pickupSlot && <span>{slotLabel(m.listing.pickupSlot)}</span>}
+                            </p>
+                            <p className="mt-2 text-[15px] text-ink-700">{m.reason}</p>
+                            <div className="mt-2">
+                              <DeliveryNote listing={m.listing} />
+                            </div>
+                          </div>
+                          {canReserve && (
+                            <Button
+                              className="col-span-2 sm:col-span-1"
+                              onClick={() => reserve(m.listing, needResult.needItem.id)}
+                              loading={reservingId === m.listing.id}
+                            >
+                              Reserve for this need
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
                 )}
-              </article>
-            ))}
-          </div>
-        )
-      ) : direction === 'listing-to-needs' && listingMatches ? (
-        listingMatches.matches.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
-            No open <strong>{listingMatches.listing.category}</strong> needs found within {radiusKm} km of{' '}
-            {listingMatches.listing.area}. Try expanding the radius above.
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {listingMatches.matches.map((m) => (
-              <article key={m.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-bold text-white">
-                      #{m.rank}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                        m.need.urgency === 'high'
-                          ? 'bg-red-100 text-red-700'
-                          : m.need.urgency === 'medium'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {m.need.urgency}
-                    </span>
-                    <span className="text-[11px] font-medium text-slate-500">
-                      Needs {m.remainingQuantity} more
-                    </span>
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700">
-                    <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-                    {m.distanceKm.toFixed(1)} km • {m.organisation.area}
-                  </span>
-                </div>
-
-                <p className="mt-2 text-[11px] font-semibold text-emerald-700">{m.organisation.name}</p>
-                <h3 className="text-sm font-semibold text-slate-900">{m.needItem.title}</h3>
-                <p className="mt-0.5 text-xs text-slate-500">Need: {m.need.title}</p>
-
-                <div className="mt-2.5 rounded-xl bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
-                  <span className="font-semibold">Why matched: </span>
-                  {m.reason}
-                </div>
-              </article>
-            ))}
-          </div>
-        )
-      ) : null}
-    </div>
+              </>
+            )
+          ) : !listingResult ? (
+            <EmptyState title="No item selected">List an item first, then come back to see which homes need it.</EmptyState>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[15px] text-ink-500">
+                  Homes within {listingResult.radiusKm} km that need{' '}
+                  <strong className="text-ink-900">{CATEGORY_LABELS[listingResult.listing.category].toLowerCase()}</strong>
+                </p>
+                <SourceNote source={listingResult.source} reason={listingResult.fallbackReason} aiRequested={aiRanking} count={listingResult.matches.length} />
+              </div>
+              {listingResult.matches.length === 0 ? (
+                <EmptyState title="No home needs this nearby yet">Try a wider distance, or check back later.</EmptyState>
+              ) : (
+                <ol className="space-y-3">
+                  {listingResult.matches.map((m) => (
+                    <li key={m.id} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-3 rounded-[var(--radius-card)] bg-white p-4 sm:grid-cols-[2.5rem_minmax(0,1fr)]">
+                      <span className="type-display text-2xl text-haldi-500">{m.rank}</span>
+                      <div className="min-w-0">
+                        <p className="text-[15px]">
+                          <span className="font-semibold text-neel-600">{m.organisation.name}</span>
+                          <span className="text-ink-500">
+                            , {m.organisation.area}, {m.distanceKm.toFixed(1)} km
+                          </span>
+                        </p>
+                        <h3 className="type-heading mt-1 text-lg leading-snug">
+                          {m.needItem.title}: {m.remainingQuantity} still needed
+                        </h3>
+                        <p className="mt-1 text-[15px] text-ink-700">{m.reason}</p>
+                        <div className="mt-3 max-w-md">
+                          <SetuBar item={m.needItem} compact />
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <p className="text-sm text-ink-500">
+                The home reserves your item from their side; you'll see it under your handoffs on the{' '}
+                <TextLink to="/donor">Donate</TextLink> page.
+              </p>
+            </>
+          )}
+        </section>
+      </div>
+    </>
   );
 }

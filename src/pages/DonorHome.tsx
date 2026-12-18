@@ -177,6 +177,11 @@ export function DonorHome() {
                 {mine.slice(0, 5).map((l) => (
                   <ListingCard key={l.id} listing={l} showStatus row />
                 ))}
+                {mine.some((l) => l.status === 'available') && (
+                  <TextLink to={`/matches?listing=${mine.find((l) => l.status === 'available')!.id}`} className="inline-block pt-2 text-[15px]">
+                    Which homes need these?
+                  </TextLink>
+                )}
               </div>
             )}
           </Panel>

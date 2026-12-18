@@ -7,6 +7,7 @@ import {
 } from '../shared/requests';
 import { sanitizeListingForPublic } from '../shared/matching';
 import type { Request as DonationRequest, User } from '../shared/types';
+import { emitRequestEvent } from './requestEvents';
 import type { DatabaseState, LocalStore } from './store';
 
 export class AtomicHttpError extends Error {
@@ -106,7 +107,7 @@ export async function reserveListingAtomically(params: {
   actor: User;
   listingId: string;
   needItemId: string;
-  delivery: 'donor' | 'volunteer';
+  delivery?: 'donor' | 'volunteer';
   meetingPlace?: string;
   meetingTime?: string;
   artificialDelayMs?: number;
@@ -154,6 +155,8 @@ export async function reserveListingAtomically(params: {
       throw new AtomicHttpError(409, 'Listing is no longer available (already reserved or donated).');
     }
 
+    // The donor decides how the item travels; the organisation's choice only fills a gap.
+    const delivery = listing.deliveryPreference ?? params.delivery ?? 'volunteer';
     const now = new Date().toISOString();
     listing.status = 'reserved';
     needItem.quantityPledged += listing.quantity;
@@ -164,9 +167,9 @@ export async function reserveListingAtomically(params: {
       needItemId: needItem.id,
       orgId: org.id,
       donorId: listing.donorId,
-      delivery: params.delivery,
+      delivery,
       status: 'pending',
-      meetingPlace: params.meetingPlace?.trim() || (params.delivery === 'donor' ? org.address : undefined),
+      meetingPlace: params.meetingPlace?.trim() || (delivery === 'donor' ? org.address : undefined),
       meetingTime: params.meetingTime?.trim() || listing.pickupSlot,
       attempts: 0,
       timeline: [
@@ -175,7 +178,7 @@ export async function reserveListingAtomically(params: {
           at: now,
           actorRole: 'organisation',
           note:
-            params.delivery === 'volunteer'
+            delivery === 'volunteer'
               ? `Reserved by ${org.name}; waiting for 18+ volunteer pickup`
               : `Reserved by ${org.name} for donor self-delivery`,
         },
@@ -246,6 +249,7 @@ export async function acceptDeliveryRequestAtomically(params: {
     });
 
     params.store.save();
+    emitRequestEvent(request.id, 'request', { status: request.status, timeline: request.timeline });
     return buildRequestDetailForViewer(request, state, actor);
   });
 }

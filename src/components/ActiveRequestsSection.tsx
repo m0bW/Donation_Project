@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, PackageCheck } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { RequestDetailView } from '../../shared/types';
-import { api, RUNTIME_MODE } from '../lib/api';
+import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Badge, Button, ButtonLink, Panel, Spinner } from './ui';
+import { Badge, ButtonLink, Panel, Spinner } from './ui';
 
 function statusTone(status: RequestDetailView['status']) {
   if (status === 'delivered') return 'neem' as const;
@@ -24,7 +24,6 @@ export function ActiveRequestsSection({ title = 'Active handoffs' }: { title?: s
   const { user } = useAuth();
   const [requests, setRequests] = useState<RequestDetailView[]>([]);
   const [loading, setLoading] = useState(false);
-  const [seeding, setSeeding] = useState(false);
 
   const load = useCallback(() => {
     if (!user) return;
@@ -42,15 +41,6 @@ export function ActiveRequestsSection({ title = 'Active handoffs' }: { title?: s
 
   if (!user) return null;
 
-  const seedSamples = async () => {
-    setSeeding(true);
-    try {
-      await api.seedSampleHandoffs();
-      load();
-    } finally {
-      setSeeding(false);
-    }
-  };
 
   return (
     <Panel
@@ -62,13 +52,7 @@ export function ActiveRequestsSection({ title = 'Active handoffs' }: { title?: s
         <Spinner label="Loading handoffs…" />
       ) : requests.length === 0 ? (
         <div className="space-y-3">
-          <p className="text-[15px] text-ink-500">No active requests for your account yet.</p>
-          {RUNTIME_MODE === 'local' && user.isDemo && (
-            <Button size="sm" variant="secondary" loading={seeding} onClick={seedSamples}>
-              <PackageCheck className="h-4 w-4" aria-hidden />
-              Create sample handoffs (demo)
-            </Button>
-          )}
+          <p className="text-[15px] text-ink-500">No handoffs yet. They appear here once a home reserves an item.</p>
         </div>
       ) : (
         <ul className="space-y-2.5">
@@ -84,7 +68,7 @@ export function ActiveRequestsSection({ title = 'Active handoffs' }: { title?: s
                 </div>
                 <p className="mt-1 truncate font-semibold text-ink-900">{r.listingTitle}</p>
                 <p className="truncate text-sm text-ink-500">
-                  For {r.orgName} ({r.orgArea}) • You are {r.viewerRole}
+                  For {r.orgName}, {r.orgArea}. You are the {r.viewerRole === 'organisation' ? 'receiving home' : r.viewerRole}.
                 </p>
               </div>
               <ButtonLink to={`/requests/${r.id}`} size="sm" variant="secondary">

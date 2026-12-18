@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Clock, HeartHandshake, MapPin, PackageCheck, Users } from 'lucide-react';
+import { CheckCircle2, Clock, HeartHandshake, MapPin, PackageCheck, Users } from 'lucide-react';
 import type { ImpactSummary, LocalityImpact } from '../../shared/impact';
 import {
   Badge,
@@ -96,7 +96,7 @@ export function ImpactPage() {
         <div className="grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="min-w-0 space-y-10">
             {summary.includesDemoData && (
-              <Notice tone="info" title="DEMO DATA — HYDERABAD">
+              <Notice tone="info" title="Includes Hyderabad demo data">
                 These figures include the Hyderabad seed records alongside any donations or deliveries you record locally.
                 {summary.hasLiveData ? ' Switch to "Live activity only" above to inspect real records alone.' : ''}
               </Notice>
@@ -293,7 +293,6 @@ export function ImpactPage() {
               <div className="mt-6 flex flex-col gap-2.5">
                 <ButtonLink to="/donor/new" variant="onDark">
                   List an item
-                  <ArrowRight className="h-4 w-4" aria-hidden />
                 </ButtonLink>
                 <LinkToNeeds />
               </div>
