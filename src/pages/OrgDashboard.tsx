@@ -9,6 +9,7 @@ import {
 } from '../../shared/constants';
 import { createNeedSchema } from '../../shared/schemas';
 import type { Need, NeedItem, Organisation } from '../../shared/types';
+import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
 import {
   Badge,
   Button,
@@ -486,6 +487,10 @@ export function OrgDashboard() {
             </ul>
           )}
         </Panel>
+      </div>
+
+      <div className="mt-8">
+        <ActiveRequestsSection title="Incoming & active handoffs" />
       </div>
 
       <p className="mt-6 flex items-center gap-2 text-xs text-ink-500">

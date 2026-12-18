@@ -1,7 +1,17 @@
 import type { ListingAiDraft, NeedKitProposal } from '../../shared/ai';
 import type { AllowedCategory, ItemCondition, SelfAssignableRole, VolunteerHelpType } from '../../shared/constants';
 import type { ModerationReason } from '../../shared/safety';
-import type { Need, NeedItem, Organisation, PublicListing, User, VolunteerProfile } from '../../shared/types';
+import type {
+  CustodyCodesResponse,
+  Message,
+  Need,
+  NeedItem,
+  Organisation,
+  PublicListing,
+  RequestDetailView,
+  User,
+  VolunteerProfile,
+} from '../../shared/types';
 
 const TOKEN_STORAGE_KEY = 'sevasetu_local_token';
 
@@ -199,4 +209,37 @@ export const api = {
     apiRequest<{ needItem: NeedItem }>(`/api/need-items/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
   listVolunteers: () => apiRequest<{ volunteers: VolunteerPublicSummary[] }>('/api/volunteers'),
+
+  // Flows 6 & 7: Chain of custody, participant chat & conditional address reveal
+  listRequests: () => apiRequest<{ requests: RequestDetailView[] }>('/api/requests'),
+
+  getRequest: (id: string) => apiRequest<{ request: RequestDetailView }>(`/api/requests/${id}`),
+
+  getRequestCodes: (id: string) => apiRequest<CustodyCodesResponse>(`/api/requests/${id}/codes`),
+
+  verifyPickupCode: (id: string, code: string) =>
+    apiRequest<{ request: RequestDetailView }>(`/api/requests/${id}/verify-pickup`, {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+
+  verifyDeliveryCode: (id: string, code: string) =>
+    apiRequest<{ request: RequestDetailView }>(`/api/requests/${id}/verify-delivery`, {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+
+  listMessages: (id: string) => apiRequest<{ messages: Message[] }>(`/api/requests/${id}/messages`),
+
+  sendMessage: (id: string, text: string) =>
+    apiRequest<{ message: Message }>(`/api/requests/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+
+  getStreamToken: (id: string) =>
+    apiRequest<{ streamToken: string }>(`/api/requests/${id}/stream-token`, { method: 'POST' }),
+
+  seedSampleHandoffs: () =>
+    apiRequest<{ created: number; requestIds?: string[] }>('/api/dev/seed-sample-handoffs', { method: 'POST' }),
 };

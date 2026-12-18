@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MapPin, ShieldCheck } from 'lucide-react';
+import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
 import { ButtonLink, EmptyState, Notice, PageHeader, Panel, Spinner, Badge } from '../components/ui';
 import { slotLabel } from '../components/cards';
 import { api, type VolunteerPublicSummary } from '../lib/api';
@@ -64,7 +65,8 @@ export function VolunteerHome() {
               <ButtonLink to="/auth">{user ? 'Open account' : 'Sign in or join'}</ButtonLink>
             </Panel>
           )}
-          <Notice tone="info">Delivery tasks and session booking open in the next release.</Notice>
+          <Notice tone="info">Delivery task claiming lands with Phase 5. Active handoffs appear below.</Notice>
+          <ActiveRequestsSection title="Your active deliveries" />
         </aside>
 
         <section className="min-w-0">

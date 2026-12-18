@@ -176,3 +176,19 @@ export const photoUploadSchema = z.object({
   mimeType: z.string().min(1),
   dataBase64: z.string().min(1),
 });
+
+export const verifyCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit numeric code.'),
+});
+
+export const sendMessageSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, 'Write a message before sending.')
+    .max(500, 'Keep messages under 500 characters.')
+    .refine(noGovernmentId, { message: NO_ID_MESSAGE }),
+});
