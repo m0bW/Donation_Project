@@ -20,13 +20,15 @@ import {
   signAuthToken,
 } from './auth';
 import { registerChatRoutes } from './routes/chat';
+import { type MatchingOptions, registerMatchingRoutes } from './routes/matching';
+import { type RequestRouteOptions, registerRequestRoutes } from './routes/requests';
 import { registerCustodyRoutes } from './routes/custody';
 import { registerImpactRoutes } from './routes/impact';
 import { registerListingRoutes } from './routes/listings';
 import { registerNeedRoutes } from './routes/needs';
 import { type LocalStore, hashPassword, verifyPassword } from './store';
 
-export interface LocalAppOptions {
+export interface LocalAppOptions extends MatchingOptions, RequestRouteOptions {
   enableDemoSwitch?: boolean;
   /** AI/moderation provider. Defaults to the offline simulator. */
   ai?: AiProvider;
@@ -342,6 +344,8 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
 
   registerNeedRoutes(app, store, ai);
   registerListingRoutes(app, store, ai);
+  registerMatchingRoutes(app, store, options);
+  registerRequestRoutes(app, store, options);
   registerCustodyRoutes(app, store, { enableDemoSwitch });
   registerChatRoutes(app, store);
   registerImpactRoutes(app, store);
