@@ -1,8 +1,10 @@
 # What to test after deploying to AWS
 
-Use this on the deployed site from [DEPLOYMENT.md](DEPLOYMENT.md), Path A, with `CAPEOFCARE_DEMO_MODE=true` and fresh sample data (Admin, **Reset demo data**). Test on a laptop and on a phone. Every sample account uses the password in `shared/seedData.ts`; the quickest way in is the **View as a demo person** menu in the header.
+Use this on the production site from [DEPLOYMENT.md](DEPLOYMENT.md) (Part 11). Test on a laptop and on a phone.
 
-Sections 1 to 9 test the product. Section 10 proves the AWS services are really being called, which is what the judges look for.
+There is no demo switcher on AWS. Use the accounts you made in DEPLOYMENT.md Part 9.3: one donor, one approved home, one pending home, one delivery volunteer, one time volunteer and the admin. The names below (Ananya, Lakshmi, Meera and so on) are the sample people; read them as "your donor account", "your home account" and so on. If you loaded sample data (Part 9.2), the sample homes, needs and items are there too.
+
+Sections 1 to 9 test the product. Section 10 proves the AWS services are really doing the work.
 
 ## 1. First visit, signed out
 
@@ -16,8 +18,8 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 
 ## 2. Trust: email, homes and volunteers
 
-- [ ] **Sign up as a donor** with a new email. You land on **Check your email**; in demo mode the code is shown on screen. Before entering it, a yellow banner on every page says to confirm the email, and **Publish listing** is refused.
-- [ ] A wrong code is refused. After five wrong codes the form locks; **Send a new code** gives a fresh one that works.
+- [ ] **Sign up as a donor** with a new email. You land on **Check your email** and Cognito emails a 6-digit code. You cannot sign in until it is entered.
+- [ ] A wrong code is refused. **Send a new code** emails a fresh one that works.
 - [ ] After confirming, **You** (account page), **Your trust checks** shows **Email confirmed**.
 - [ ] **Register a home** (`/register-home`, signed out): fill in the home, pick how it is registered, the registration number, a phone number and upload a certificate (PDF or photo, up to 5 MB). Submit, enter the email code, and the home shows **Waiting for admin approval**.
 - [ ] Uploading a file renamed to `.pdf` that is not really a PDF is refused.
@@ -62,7 +64,7 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 - [ ] With two pickups: **Your pooled run** shows collect-then-deliver order, distance, time and a map.
 - [ ] Two phones press **Claim** on the same pickup at the same moment: exactly one wins.
 - [ ] Hand a pickup back: it returns to the feed.
-- [ ] Leave a claimed pickup unconfirmed past the deadline (set `PICKUP_TIMEOUT_MINUTES=2` and restart to test): it returns to the feed and everyone is told.
+- [ ] Leave a claimed pickup unconfirmed past the deadline (set `PICKUP_TIMEOUT_MINUTES` to `2` on the `secure-api` Lambda to test, see DEPLOYMENT.md Part 6): it returns to the feed and everyone is told.
 
 ## 7. Time volunteer (Rohit Sharma)
 
@@ -79,7 +81,7 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 - [ ] **Search** on Give and Needs by words, category, area and urgency. The filters stay in the address bar, so the link can be shared.
 - [ ] **Cancel** a delivery as donor or home.
 - [ ] **Account**: change name, area and pickup address. Change password: other signed-in devices are signed out.
-- [ ] **Forgot your password?**: in demo mode the reset link shows on screen.
+- [ ] **Forgot your password?**: Cognito emails a code that resets the password.
 - [ ] **Report a problem** on a need, item or delivery: it reaches the admin under **Reports**.
 
 ## 6b. Live delivery tracking (use two phones, or a phone and a laptop)
@@ -87,13 +89,13 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 - [ ] **Claim this pickup** first asks to share location. **Not now** cancels the claim.
 - [ ] On the delivery page, the volunteer's phone asks for location. The card shows "Location updated just now" and the distance travelled.
 - [ ] The donor sees the volunteer on the map until pickup. After pickup, the donor sees only the step and arrival time, and the home sees the map.
-- [ ] Arrival time changes as the volunteer moves. With `LOCAL_USE_AWS_ROUTES=true` it follows roads.
+- [ ] Arrival time changes as the volunteer moves.
 - [ ] **Confirm pickup** stays disabled until a photo is taken. A photo with a face in it is refused.
 - [ ] The donor and home see both handoff photos. When the phone was near the confirmed pin, they show "Confirmed at the spot".
 - [ ] Enter a code more than 300 m from the pin: it is accepted, and the admin sees a "far from the pin" warning.
 - [ ] Lock the volunteer's screen for 15 minutes: everyone is told the signal was lost. The admin sees the warning in **Live deliveries**.
 - [ ] Admin **Live deliveries**: **Replay route** draws the path; **Resolve** needs a note.
-- [ ] A stranger opening `/api/requests/<id>/trip` is refused.
+- [ ] A signed-in stranger calling `getTrip` for that request (browser console) is refused.
 - [ ] Set the home's exact spot on its dashboard and a donor's on their account page. **Find from address** uses Amazon Location Places.
 
 ## 9. Admin (Local Admin)
@@ -104,22 +106,25 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 - [ ] People: search accounts and **suspend** one. They are signed out at once and every action is refused.
 - [ ] Stuck deliveries: locked or overdue deliveries, with **Reset code** and **Cancel**.
 - [ ] Items: **Remove** a listing; it disappears from Give and Matches.
-- [ ] **Reset demo data** restores the sample homes, needs, items and volunteers.
 - [ ] Nobody can give themselves the admin role.
 
 ## 10. Proof that AWS is doing the work
 
-Run these on the server (`journalctl -u capeofcare -f`) or in the AWS console while you test.
+Check these in the AWS console (region ap-south-1) while you test.
 
-- [ ] Start-up log says `ai=bedrock`, not `ai=local-simulator`.
+- [ ] **Amazon Cognito**: **User pools →** the production pool **→ Users** lists your test accounts with **Confirmed** status and the right groups.
+- [ ] **AWS AppSync and DynamoDB**: **DynamoDB → Tables → Request → Explore items** shows the deliveries you made. Two simultaneous claims leave exactly one volunteer on the row.
+- [ ] **AWS Lambda**: **CloudWatch → Log groups**, the `secure-api` and `ai-assist` logs show your calls and no `AccessDenied`.
+- [ ] **Amazon S3**: listing photos that passed have the tag `capeofcare-moderation=passed`; refused photos are gone from the bucket.
+- [ ] **EventBridge Scheduler**: claiming a pickup creates a `pickup-...` schedule; delivering or handing it back removes it.
 - [ ] **Amazon Rekognition**: uploading a listing photo makes three calls (moderation labels, faces, text). Check CloudWatch metrics for Rekognition in ap-south-1, or the Rekognition usage in Billing the next day.
 - [ ] **Amazon Bedrock (Nova Lite)**: the item draft, the need kit ("School kits for 15 children") and **Which homes need these?** reasons come back in natural wording. Bedrock console, **Model invocation metrics**, shows calls to Nova Lite.
 - [ ] **Amazon Location Service**: **Your pooled run** shows real road distance and drive time (not straight-line estimates); with `VITE_LOCATION_API_KEY` set, the map uses Amazon Location tiles.
-- [ ] **Amazon Location trackers**: with `LOCAL_USE_AWS_TRACKING=true` the start-up log says `tracking=amazon-location`, and the console's Trackers page shows device positions for the request id.
-- [ ] **Cedar (AWS open source)**: every refusal in section 2 comes from `shared/policies/capeofcare.cedar`. The API response includes the policy id, for example `"rule": "id-not-checked"` (browser developer tools, Network tab).
-- [ ] **EC2 and IAM**: the instance has no access keys on disk; `aws sts get-caller-identity` on it shows the `capeofcare-app` role.
+- [ ] **Amazon Location trackers and geofences**: **Trackers → capeofcare-trips → Devices** shows positions for the request id during a delivery; **Geofence collections → capeofcare-stops** has its `.pickup` and `.drop` fences until it ends.
+- [ ] **Trust rules**: every refusal in section 2 shows the same plain-language reason as the Cedar policies in `shared/policies/capeofcare.cedar`, enforced in the Lambdas (DEPLOYMENT.md, "Trust rules on AWS").
 - [ ] Turn off Bedrock model access for a minute: listing still works with a manual form (the app falls back instead of breaking).
 
-## Not covered by Path A
+## Not available on AWS
 
-These need Path B (Amplify) and are tested by its Stage 2 list in DEPLOYMENT.md: Cognito sign-up emails, DynamoDB conditional writes, the EventBridge pickup timer, S3 photo tagging and real-time chat over AppSync.
+- The **View as a demo person** switcher, **Reset demo data** and the **Demo drive** button exist only in the local app.
+- Chat refreshes every 5 seconds instead of instantly (DEPLOYMENT.md Part 4.7).

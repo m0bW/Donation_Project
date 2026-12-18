@@ -4,6 +4,7 @@
  * the to-do list and "stuck" rules come from shared/homeTasks.ts so both sides agree exactly.
  */
 import { endTripLambda } from './tracking';
+import { publicListing } from './views';
 import { AdminDisableUserCommand, AdminEnableUserCommand, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { HYDERABAD_LOCALITIES, MAX_CUSTODY_ATTEMPTS } from '../../../shared/constants';
 import { buildHomeTasks, stuckReason, type HomeTaskSource } from '../../../shared/homeTasks';
@@ -212,11 +213,12 @@ export async function listOffersLambda(caller: Caller) {
     listAll((t) => client.models.User.list({ limit: 500, nextToken: t }), 'users'),
   ]);
   const myOrgIds = new Set(orgs.map((o) => o.id));
-  return listings
+  const offers = listings
     .filter((l) => l.offeredToNeedItemId)
     .map((l) => ({ listing: l, needItem: items.find((i) => i.id === l.offeredToNeedItemId) }))
     .filter((o) => o.needItem && myOrgIds.has(o.needItem.orgId))
     .map((o) => ({ ...o, donorName: users.find((u) => u.id === o.listing.donorId)?.name ?? 'A donor' }));
+  return Promise.all(offers.map(async (o) => ({ ...o, listing: await publicListing(o.listing as unknown as Parameters<typeof publicListing>[0]) })));
 }
 
 export async function respondToOfferLambda(event: ResolverEvent, caller: Caller) {
@@ -258,7 +260,36 @@ export async function createReportLambda(event: ResolverEvent, caller: Caller) {
 
 export async function listReportsLambda() {
   const client = await getDataClient();
-  return listAll((t) => client.models.Report.list({ limit: 500, nextToken: t }), 'reports');
+  const [reports, users, listings, needs, orgs] = await Promise.all([
+    listAll((t) => client.models.Report.list({ limit: 500, nextToken: t }), 'reports'),
+    listAll((t) => client.models.User.list({ limit: 500, nextToken: t }), 'users'),
+    listAll((t) => client.models.Listing.list({ limit: 500, nextToken: t }), 'listings'),
+    listAll((t) => client.models.Need.list({ limit: 500, nextToken: t }), 'needs'),
+    listAll((t) => client.models.Organisation.list({ limit: 500, nextToken: t }), 'organisations'),
+  ]);
+  // Same view as the local server: what was reported, in words, and who reported it.
+  const describe = async (r: (typeof reports)[number]): Promise<string> => {
+    switch (r.targetType) {
+      case 'listing':
+        return `Item: ${listings.find((l) => l.id === r.targetId)?.title ?? 'deleted'}`;
+      case 'need':
+        return `Need: ${needs.find((n) => n.id === r.targetId)?.title ?? 'deleted'}`;
+      case 'message': {
+        const m = unwrap(await client.models.Message.get({ id: r.targetId }), 'Load message');
+        return `Message: "${m?.text.slice(0, 80) ?? 'deleted'}"`;
+      }
+      case 'user':
+        return `Person: ${users.find((u) => u.id === r.targetId)?.name ?? 'deleted'}`;
+      default:
+        return `Organisation: ${orgs.find((o) => o.id === r.targetId)?.name ?? 'deleted'}`;
+    }
+  };
+  const sorted = [...reports].sort(
+    (a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || b.createdAt.localeCompare(a.createdAt),
+  );
+  return Promise.all(
+    sorted.map(async (r) => ({ ...r, target: await describe(r), reporterName: users.find((u) => u.id === r.reporterId)?.name })),
+  );
 }
 
 export async function resolveReportLambda(event: ResolverEvent, caller: Caller) {
@@ -295,8 +326,31 @@ async function setSuspended(client: DataClient, userId: string, suspended: boole
 export async function listUsersAdminLambda(event: ResolverEvent) {
   const client = await getDataClient();
   const q = String(event.arguments.q ?? '').toLowerCase();
-  const users = await listAll((t) => client.models.User.list({ limit: 500, nextToken: t }), 'users');
-  return users.filter((u) => !q || `${u.name} ${u.email} ${u.area}`.toLowerCase().includes(q));
+  const [users, listings, requests, profiles, reports] = await Promise.all([
+    listAll((t) => client.models.User.list({ limit: 500, nextToken: t }), 'users'),
+    listAll((t) => client.models.Listing.list({ limit: 500, nextToken: t }), 'listings'),
+    listAll((t) => client.models.Request.list({ limit: 500, nextToken: t }), 'requests'),
+    listAll((t) => client.models.VolunteerProfile.list({ limit: 500, nextToken: t }), 'volunteer profiles'),
+    listAll((t) => client.models.Report.list({ limit: 500, nextToken: t }), 'reports'),
+  ]);
+  // Same row as the local server's admin People tab.
+  return users
+    .filter((u) => !q || `${u.name} ${u.email} ${u.area}`.toLowerCase().includes(q))
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      roles: u.roles,
+      area: u.area,
+      createdAt: u.createdAt,
+      isDemo: u.isDemo ?? undefined,
+      suspended: Boolean(u.suspended),
+      listings: listings.filter((l) => l.donorId === u.id).length,
+      deliveries: requests.filter((r) => r.volunteerId === u.id && r.status === 'delivered').length,
+      hours: profiles.find((v) => v.id === u.id)?.hours ?? 0,
+      openReports: reports.filter((r) => r.status === 'open' && r.targetType === 'user' && r.targetId === u.id).length,
+    }))
+    .sort((a, b) => b.openReports - a.openReports || a.name.localeCompare(b.name));
 }
 
 export async function suspendUserLambda(event: ResolverEvent, caller: Caller) {
@@ -308,10 +362,26 @@ export async function suspendUserLambda(event: ResolverEvent, caller: Caller) {
 
 export async function listStuckDeliveriesLambda() {
   const client = await getDataClient();
-  const requests = await listAll((t) => client.models.Request.list({ limit: 500, nextToken: t }), 'requests');
+  const [requests, listings, orgs, users] = await Promise.all([
+    listAll((t) => client.models.Request.list({ limit: 500, nextToken: t }), 'requests'),
+    listAll((t) => client.models.Listing.list({ limit: 500, nextToken: t }), 'listings'),
+    listAll((t) => client.models.Organisation.list({ limit: 500, nextToken: t }), 'organisations'),
+    listAll((t) => client.models.User.list({ limit: 500, nextToken: t }), 'users'),
+  ]);
+  const nameOf = (id?: string | null) => (id ? users.find((u) => u.id === id)?.name : undefined);
   return requests
     .map((r) => ({ ...r, timeline: parseTimeline(r.timeline) }))
     .map((r) => ({ r, reason: stuckReason(r as unknown as DonationRequest) }))
     .filter((x) => x.reason)
-    .map(({ r, reason }) => ({ id: r.id, status: r.status, attempts: r.attempts, reason }));
+    .map(({ r, reason }) => ({
+      id: r.id,
+      status: r.status,
+      attempts: r.attempts,
+      reason,
+      listingTitle: listings.find((l) => l.id === r.listingId)?.title ?? 'Item',
+      orgName: orgs.find((o) => o.id === r.orgId)?.name ?? 'Organisation',
+      donorName: nameOf(r.donorId) ?? 'Donor',
+      volunteerName: nameOf(r.volunteerId),
+      updatedAt: r.timeline.at(-1)?.at ?? r.createdAt,
+    }));
 }

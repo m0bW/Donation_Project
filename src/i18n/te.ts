@@ -97,6 +97,8 @@ export const te: Partial<Record<MessageKey, string>> = {
   'auth.forgotBody': 'మీరు సైన్ అప్ చేసిన ఇమెయిల్ ఇవ్వండి. 30 నిమిషాలు పనిచేసే లింక్ పంపుతాము.',
   'auth.sendLink': 'రీసెట్ లింక్ పంపండి',
   'auth.devLink': 'లోకల్ టెస్ట్ మోడ్‌లో ఇమెయిల్ లేదు. ఈ లింక్ వాడండి:',
+  'auth.enterCode': 'కోడ్ నమోదు చేయండి',
+  'auth.resetCode': 'ఇమెయిల్‌లో వచ్చిన 6 అంకెల కోడ్',
   'auth.resetTitle': 'కొత్త పాస్‌వర్డ్ ఎంచుకోండి',
   'auth.resetButton': 'కొత్త పాస్‌వర్డ్ సేవ్ చేయండి',
   'auth.backToSignIn': 'సైన్ ఇన్‌కు తిరిగి',

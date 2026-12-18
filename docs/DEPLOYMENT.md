@@ -1,315 +1,621 @@
-# Cape of Care deployment guide (AWS, ap-south-1)
+# Cape of Care deployment guide (AWS Amplify Gen 2, ap-south-1)
 
-There are two ways to put Cape of Care on AWS. They are not either-or: Path A gets a working, judgeable app online in an afternoon, and Path B is where the project goes after the hackathon.
+This guide puts Cape of Care on AWS as a fully serverless app with Amplify Gen 2. It is the only supported way to deploy it. Follow the parts in order; each step says what to do, where, and how to check it worked.
 
-| | Path A: one server | Path B: full serverless (Amplify Gen 2) |
+## Read this first
+
+### What you are deploying
+
+| Piece | AWS service | Defined in |
 |---|---|---|
-| What runs | The tested Express app plus the built website on one EC2 instance | Cognito, AppSync, DynamoDB, 3 Lambdas, S3, EventBridge, Amplify Hosting |
-| AWS services used | EC2, IAM role, Bedrock (Nova Lite), Rekognition, Amazon Location Service, plus Cedar (AWS open source) running in the app | All of Path A's AI services, plus the serverless stack |
-| Work left | None in code. About 2 hours of setup | The AWS-mode client (3 to 4 days), then sandbox fixes |
-| Data | JSON file on the instance disk (back it up) | DynamoDB |
-| Good for | Hackathon demo and video, a pilot with a few homes | Real launch |
+| Sign-up, sign-in, email confirmation, roles | Amazon Cognito (user pool with groups `admin`, `donor`, `volunteer`, `organisation`) | `amplify/auth/` |
+| API and data | AWS AppSync (GraphQL) and Amazon DynamoDB (17 tables) | `amplify/data/resource.ts` |
+| Server rules | AWS Lambda: `secure-api` (every protected write and read), `ai-assist` (photo checks and drafts), `pickup-timeout`, `trip-events`, `trip-watchdog` | `amplify/functions/` |
+| Photos, certificates, handoff photos | Amazon S3 (private bucket) | `amplify/storage/resource.ts` |
+| Photo safety and item drafts | Amazon Rekognition, Amazon Bedrock (Nova Lite) | `ai-assist`, `secure-api` |
+| Pickup deadlines | Amazon EventBridge Scheduler (one-shot schedules) | `amplify/backend.ts` |
+| Live delivery tracking | Amazon Location Service: tracker, geofences, routes, places; EventBridge rule; AppSync subscription | `amplify/backend.ts` |
+| Website | AWS Amplify Hosting (builds from GitHub, HTTPS included) | `amplify.yml` |
+| Who-may-do-what rules | The same rules as `shared/policies/capeofcare.cedar`, enforced in the Lambdas | `amplify/functions/secure-api/` |
 
-Never deploy with real people's data while `CAPEOFCARE_DEMO_MODE=true`.
+Nothing runs all the time: there is no server, database instance or NAT gateway. You pay per request, per stored item and per build minute.
 
-## Where things stand
+### Where things stand
 
 | Layer | State |
 |---|---|
-| Frontend (React + Vite) | Built, responsive, English, Telugu and Hindi. Talks to the Express API (Path A). |
-| Express API (`local-server/`) | Complete for Flows 1 to 9, the usability features and the trust checks. 70 automated tests. Can call real Bedrock, Rekognition and Amazon Location with two flags, and serves the built site with `SERVE_WEB=true`. |
-| Trust rules | Written in Cedar (`shared/policies/capeofcare.cedar`) and enforced by the Express API with `@cedar-policy/cedar-wasm`. The Amplify Lambdas enforce the same rules in code (see "Trust on AWS" below). |
-| AWS backend (`amplify/`) | Complete for Flows 1 to 9, usability and the trust fields. Typechecks. **Never deployed.** |
-| AWS-mode client | **Missing.** Needed only for Path B. |
-| Email | Not built. Email codes and notifications are in-app only; see Path B, Stage 2b (SES). |
-
-## Path A: one EC2 server (about 2 hours)
-
-### A1. Prepare the account (15 minutes)
-
-1. **Budget first.** AWS Budgets, monthly budget of about US$15, email alerts at 50, 80 and 100 per cent.
-2. **Bedrock model access.** Bedrock console, region **ap-south-1** (Mumbai), Model access: enable **Amazon Nova Lite**. Check that the inference profile `apac.amazon.nova-lite-v1:0` is listed.
-3. **Location API key** (optional, for the live map and real driving routes). Amazon Location console, ap-south-1, API keys, create one allowing Maps and Routes. Restrict it to your domain once you have one.
-
-### A2. IAM role for the instance (10 minutes)
-
-Create a role for EC2 named `capeofcare-app` with this inline policy. The instance gets short-lived credentials from the role, so no access keys are stored on the server.
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    { "Effect": "Allow", "Action": ["bedrock:InvokeModel", "bedrock:Converse"], "Resource": "*" },
-    { "Effect": "Allow", "Action": ["rekognition:DetectModerationLabels", "rekognition:DetectFaces", "rekognition:DetectText"], "Resource": "*" },
-    { "Effect": "Allow", "Action": ["geo-routes:CalculateRoutes"], "Resource": "*" },
-    { "Effect": "Allow", "Action": ["geo:BatchUpdateDevicePosition", "geo:GetDevicePositionHistory"], "Resource": "arn:aws:geo:ap-south-1:<account-id>:tracker/capeofcare-trips" },
-    { "Effect": "Allow", "Action": ["geo-places:Geocode"], "Resource": "*" }
-  ]
-}
-```
-
-**Live delivery tracking.** Create the tracker once:
-
-```bash
-aws location create-tracker --tracker-name capeofcare-trips --position-filtering DistanceBased --region ap-south-1
-```
-
-`DistanceBased` filtering drops points that moved less than 30 m, so a parked phone costs almost nothing.
-
-Narrow the Bedrock resource to the Nova Lite model and inference profile ARNs when you have them.
-
-### A3. Launch the instance (15 minutes)
-
-- EC2, ap-south-1, **Ubuntu 24.04**, `t3.small` (2 GB RAM is needed for `npm run build`), 20 GB gp3 disk.
-- IAM instance profile: `capeofcare-app`.
-- Security group: inbound 22 from **your IP only**, 80 and 443 from anywhere. Do not open 8787.
-- Allocate an Elastic IP and attach it, so the address survives restarts.
-
-### A4. Install and build (30 minutes)
-
-```bash
-sudo apt-get update && sudo apt-get install -y git curl
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
-git clone https://github.com/m0bW/Donation_Project.git capeofcare && cd capeofcare
-npm install            # not npm ci (see README)
-npm run build
-npm test               # optional: 89 tests, about 40 seconds
-```
-
-Create `.env` in the project folder (never commit it):
-
-```bash
-NODE_ENV=production
-SERVE_WEB=true
-LOCAL_API_PORT=8787
-LOCAL_SESSION_SECRET=<openssl rand -hex 32>
-CUSTODY_SECRET=<openssl rand -hex 32, never change while pickups are in progress>
-AWS_REGION=ap-south-1
-BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0
-LOCAL_USE_AWS_AI=true          # Rekognition photo checks + Bedrock drafts, kits and match ranking
-LOCAL_USE_AWS_ROUTES=true      # Amazon Location routes for pooled pickups and live arrival times
-LOCAL_USE_AWS_TRACKING=true    # live trips stored in the Amazon Location tracker; address pins from Places
-LOCATION_TRACKER_NAME=capeofcare-trips
-LOCATION_API_KEY=<optional>
-VITE_LOCATION_API_KEY=<optional, needs a rebuild: npm run build>
-PICKUP_TIMEOUT_MINUTES=180
-CAPEOFCARE_DEMO_MODE=true        # hackathon demo with sample data only; false for real users
-```
-
-`CAPEOFCARE_DEMO_MODE=true` keeps the "View as a demo person" switcher and shows email codes on screen, which judges need because there is no email sender yet. It also lets anyone act as the admin, so it is for sample data only.
-
-### A5. Keep it running (10 minutes)
-
-`/etc/systemd/system/capeofcare.service`:
-
-```ini
-[Unit]
-Description=Cape of Care
-After=network.target
-
-[Service]
-WorkingDirectory=/home/ubuntu/capeofcare
-ExecStart=/usr/bin/npm start
-Restart=always
-User=ubuntu
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now capeofcare
-curl -s localhost:8787/api/health      # {"ok":true,...}
-journalctl -u capeofcare -f              # logs; first line shows ai=bedrock when Bedrock is on
-```
-
-### A6. HTTPS with Caddy (15 minutes)
-
-Phones need HTTPS for the camera and for the browser not to warn. With no domain, `<elastic-ip-with-dashes>.sslip.io` resolves to your IP and Caddy gets a free certificate for it.
-
-```bash
-sudo apt-get install -y caddy
-echo '13-235-10-20.sslip.io {
-  reverse_proxy localhost:8787
-  encode gzip
-}' | sudo tee /etc/caddy/Caddyfile
-sudo systemctl restart caddy
-```
-
-Replace `13-235-10-20` with your Elastic IP, using dashes. Open `https://13-235-10-20.sslip.io`.
-
-### A7. Check it, then back up
-
-1. Work through [AWS_TEST_CHECKLIST.md](AWS_TEST_CHECKLIST.md). Sections 1 to 9 should all pass. Section 10 proves AWS is really being called.
-2. Reset sample data at any time: Admin, **Reset demo data**.
-3. Data lives in `local-server/.data/db.json` and uploads in `local-server/.data/media/`. Back up with a nightly cron `tar` to S3, or take an EBS snapshot before the demo.
-4. Updating: `git pull && npm install && npm run build && sudo systemctl restart capeofcare`.
-
-### A8. Costs and teardown
-
-A `t3.small` is roughly US$0.02 an hour (check current pricing). Bedrock and Rekognition charge per call: one short Bedrock call per photo draft, need kit or match, and three Rekognition calls per photo. For a demo week, expect a few dollars.
-
-Teardown: terminate the instance, **release the Elastic IP** (unattached IPs are billed), delete the security group, the IAM role and the Location API key.
-
-## Trust on AWS
-
-| Rule (Cedar policy id) | Path A (Express) | Path B (Amplify) |
-|---|---|---|
-| `email-not-verified`: confirm email before giving, collecting or posting | 6-digit code, hashed, 30 minutes, 5 tries | Cognito `confirmSignUp` does this before any sign-in |
-| `id-not-checked`: a home saw the volunteer's photo ID before their first pickup | Cedar | Checked in `acceptDeliveryRequestLambda` |
-| `new-volunteer-limit`: one pickup at a time until 2 deliveries or 4 confirmed hours | Cedar | Not yet; add to the Lambda |
-| `volunteer-id-not-seen`: approving a volunteer needs the "I saw their ID" box | Cedar | Checked in `reviewVolunteerApprovalLambda` |
-| `home-checks-incomplete`: certificate, registration number and phone all checked | Cedar | Checked in `reviewOrganisation` |
-| `no-self-approval`, `account-suspended` | Cedar | Checked in Lambdas and Cognito disable |
-
-Registration certificates are private: S3 path `certificates/{identity}/`, readable only by the uploader and admins. A home's phone number and certificate key live in the admin-only `OrganisationPrivate` model and never reach the public.
-
-**Next step after the hackathon:** load the same `capeofcare.cedar` file into **Amazon Verified Permissions** and call `IsAuthorized` from the Lambdas, so one policy file governs both paths.
-
-**Live delivery tracking on AWS.**
-
-- **Path A.**
-  - Positions go to the Amazon Location tracker (`capeofcare-trips`).
-  - Arrival times come from Amazon Location Routes, asked at most once a minute per trip.
-  - "Find from address" uses Places Geocode.
-  - The rules (phases, warnings, who sees what) are the same Cedar file as locally.
-  - Location sharing needs HTTPS, which Caddy gives you (A6).
-- **Path B.** `amplify/backend.ts` adds:
-  - a `live-tracking` stack with the tracker;
-  - a geofence collection (`capeofcare-stops`) whose ENTER events reach the `trip-events` Lambda through EventBridge;
-  - a `trip-watchdog` Lambda that runs every minute;
-  - an AppSync `onTripSignal` subscription. A signal carries no position: a client that hears it re-reads `getTrip`, which applies the visibility rules.
-- **Handoff photos** go to S3 under `handoffs/` (Path B) or the local media folder (Path A). They are checked by Rekognition before they are kept.
-
-## Path B: full serverless with Amplify Gen 2 (6 to 8 working days)
-
-The critical path is: **AWS-mode client, then sandbox deploy and fixes, then seed and admin, then hosting.**
-
-### Stage 0: Prerequisites (½ day, one person)
-
-1. **AWS account and budget guardrail.** Create an AWS Budgets monthly budget (for example US$20) with email alerts at 50 %, 80 % and 100 % before creating anything else. The architecture has no always-on compute (no EC2, RDS, NAT or App Runner); everything is pay-per-request.
-2. **IAM user or SSO profile** for deploying, with `AmplifyBackendDeployFullAccess`. Run `aws configure sso` (or `aws configure --profile capeofcare`) and confirm with `aws sts get-caller-identity --profile capeofcare`.
-3. **Bedrock model access.** In the Bedrock console for **ap-south-1**, enable **Amazon Nova Lite** and confirm the cross-region inference profile `apac.amazon.nova-lite-v1:0` is listed. Without this, Flows 2–4 fall back to manual forms and distance ordering (they still work, just without AI).
-4. **Amazon Location Service v2 API key** (ap-south-1) allowing Maps (`GetStyleDescriptor`, tiles) and Routes (`CalculateRoutes`), restricted to the app's domain(s). Used as `VITE_LOCATION_API_KEY`.
-5. **Node 20+**, `npm install` (not `npm ci`; see README).
-6. **Secrets**: generate `CUSTODY_SECRET` (32+ random bytes). It derives the 6-digit custody codes, so it must never change while requests are in flight. Store it as an Amplify secret: `npx ampx sandbox secret set CUSTODY_SECRET`.
-
-### Stage 1: Build the AWS-mode client (3–4 days, 1–2 people; the critical path)
-
-`src/lib/api.ts` has about 75 methods. Each needs an AWS implementation behind the same function signatures, so no page changes.
-
-1. **Adapter layer.** Split `src/lib/api.ts` into `api.local.ts` (today's `fetch` code) and `api.aws.ts`. `api.ts` re-exports one of them based on `VITE_RUNTIME_MODE`. Configure Amplify once in `main.tsx` from the generated `amplify_outputs.json`.
-2. **Auth.** Replace token storage with `aws-amplify/auth` (`signUp`, `confirmSignUp`, `signIn`, `fetchAuthSession`). After `assignSelfRoles` returns `refreshTokens: true`, call `fetchAuthSession({ forceRefresh: true })` so new groups apply. Add an email-confirmation step to the sign-up page.
-3. **Reads.** Model reads (`Need`, `NeedItem`, `Listing`, `Organisation`, `Session`) use `client.models.X.list()` with pagination. Everything that needs server logic uses the custom queries (`listMyRequests`, `getRequestDetail`, `listDeliveryFeed`, `listSessions`, `getPooledRoute`, `getImpactSummary`, matching queries).
-4. **Writes** map one-to-one onto custom mutations (`createListingSecure`, `reserveListing`, `acceptDeliveryRequest`, `verifyPickupCode`, `bookSession`, `confirmBooking`, and so on).
-   Usability methods map as follows:
-
-   | `api.ts` method | AWS operation |
-   |---|---|
-   | `homeTasks` | `getHomeTasks` (task buttons call the matching mutation below) |
-   | `notifications`, `markNotificationRead`, `markAllNotificationsRead` | `listNotifications`, `markNotificationsRead` (with or without `id`) |
-   | `updateProfile` | `updateMyProfile` |
-   | `changePassword` | `aws-amplify/auth` `updatePassword`, then `fetchAuthSession({ forceRefresh: true })` |
-   | `forgotPassword`, `resetPassword` | `aws-amplify/auth` `resetPassword`, `confirmResetPassword` (Cognito emails the code; change the reset page to ask for the code) |
-   | `updateListing`, `withdrawListing` | `updateListingSecure`, `withdrawListing` |
-   | `cancelRequest`, `releasePickup`, `unlockRequest` | `cancelDelivery`, `releasePickup`, `unlockDelivery` |
-   | `closeNeed`, `reopenNeed` | `setNeedStatus` |
-   | `listOffers`, `respondToOffer` | `listOffers`, `respondToOffer`; offers are made with `createListingSecure(offerToNeedItemId)` |
-   | `report`, `adminReports`, `resolveReport` | `createReport`, `listReports`, `resolveReport` |
-   | `adminUsers`, `suspendUser`, `stuckHandoffs` | `listUsersAdmin`, `suspendUser` (also disables the Cognito user), `listStuckDeliveries` |
-   | `listListings(q, category, area)`, `listNeeds(...)` | model `list()` with a `filter`, or filter in the browser (the lists are small) |
-   | `acceptDeliveryRequest(id, consent)` | `acceptDeliveryRequest` with `locationConsent` |
-   | `sendLocation`, `getTrip`, `getTrail` | `updateTripLocation`, `getTrip`, `getTripTrail` |
-   | live `trip` events (SSE) | subscribe to `onTripSignal(requestId)`, then call `getTrip` |
-   | `uploadHandoffPhoto` | `uploadData` to `handoffs/{identityId}/…`, then `attachHandoffPhoto` |
-   | `verifyPickupCode`, `verifyDeliveryCode` (with position) | the same mutations with `lat`, `lng`, `accuracy` |
-   | `adminLive`, `resolveTripFlag` | `listLiveTrips`, `resolveTripFlag` |
-   | `geocode`, `setMyPin`, `setOrgPin` | `geocodeAddress`, `setMyPin`, `setOrganisationPin` |
-   | `simulateTrip` | none (demo only; not deployed on Path B) |
-5. **Photos.** Upload with `uploadData` to `listings/{identityId}/{uuid}.jpg`, then call `analyzeListingPhoto`, which moderates, tags or deletes, and drafts in one call. Display photos with `getUrl` (presigned, 15 minutes).
-6. **Chat in real time.** Add an AppSync subscription for new messages on a request (a custom subscription on `sendRequestMessage`, filtered by `requestId`, with a participant check in the Lambda). Until then, poll `listRequestMessages` every 5 s; it already works.
-7. **Map.** Set `VITE_LOCATION_API_KEY`; `RouteMap` switches to MapLibre on Amazon Location tiles automatically.
-8. **Contract tests.** Run the existing `tests/integration.test.ts` journey against the adapter (pointed at a sandbox) in CI, so local and AWS behaviour can't drift.
-
-### Stage 2: Deploy a sandbox and harden it (1–2 days)
-
-```bash
-npx ampx sandbox --profile capeofcare      # per-developer stack in ap-south-1, writes amplify_outputs.json
-VITE_RUNTIME_MODE=aws npm run dev        # the real app against the sandbox
-```
-
-Work through the "only AWS can prove" list from LOCAL_TESTING.md:
-
-- [ ] Sign up and confirm by email; new user lands in the `donor` group (post-confirmation trigger).
-- [ ] As a donor, writing a model directly from the browser console (e.g. `client.models.Listing.create`) is **denied**; only the custom mutations work.
-- [ ] Upload `selfie.jpg`-style photos: Rekognition blocks them and the S3 object is deleted. A safe photo gets the `capeofcare-moderation=passed` tag; `createListingSecure` refuses untagged keys.
-- [ ] Two browsers claim the same pickup: one succeeds, one gets the conflict error (DynamoDB conditional write).
-- [ ] Claim a pickup with `PICKUP_TIMEOUT_MINUTES=2` set on `secure-api`: an EventBridge schedule appears, fires, and the request returns to the feed (check CloudWatch logs of `pickup-timeout`).
-- [ ] Last-seat race on a 1-seat session: exactly one booking.
-- [ ] Pooled route returns `source: "amazon-location"`.
-- [ ] `/verify/:id` works signed out (API key auth) and returns only three fields.
-- [ ] CloudWatch: no `AccessDenied` in any Lambda log. Fix IAM gaps as found.
-
-Expect a handful of fixes here: this code has never run against real services.
-
-### Stage 3: Seed data and the first admin (½ day)
-
-1. **Seed script** (to write): `scripts/seed-aws.ts`, reusing `shared/seedData.ts`, creating the demo organisations, needs, listings and sessions through an admin-authorised data client. Mark everything `isDemo: true` so the Impact page's **Live activity only** toggle keeps working.
-2. **Bootstrap the admin.** Nobody can self-assign admin, by design. Sign up normally, then:
-   ```bash
-   aws cognito-idp admin-add-user-to-group --profile capeofcare --region ap-south-1 \
-     --user-pool-id <from amplify_outputs.json> --username <admin email> --group-name admin
-   ```
-3. Demo personas: create one real account per role (donor, volunteer, approved org, pending org). The demo switcher is disabled in AWS mode.
-
-### Stage 4: Production hosting (½ day)
-
-1. In the Amplify console, **create app → connect GitHub** `m0bW/Donation_Project`, branch `main`, region ap-south-1. The repo's `amplify.yml` deploys the backend (`ampx pipeline-deploy`) and then builds the frontend.
-2. Environment variables on the branch: `VITE_RUNTIME_MODE=aws`, `VITE_LOCATION_API_KEY`, `VITE_AWS_REGION=ap-south-1`. Secret: `CUSTODY_SECRET`.
-3. Optionally add a custom domain (Amplify provides HTTPS); add it to the Location API key's allowed referrers.
-4. Run Stage 3 against the production stack. Rehearse the 3-minute demo script on the live URL.
-
-### Stage 2b: Email notifications with SES (optional, ½ day)
-
-In-app notifications are stored in the `Notification` model by `notifyUsers()` in `amplify/functions/secure-api/usability.ts`. To also email them:
-
-1. Verify a sending domain in **SES (ap-south-1)** and request production access (new accounts are in the sandbox and can only email verified addresses).
-2. Grant `secure-api` `ses:SendEmail` on that identity in `amplify/backend.ts`, and pass the sender address as an environment variable.
-3. In `notifyUsers()`, after creating each notification, send a short email for the important kinds only (`reserved`, `offer_received`, `claimed`, `delivered`, `cancelled`, `org_reviewed`), never for chat messages. Add an "email me" switch on the account page and respect it.
-4. Add an unsubscribe link and a bounce/complaint SNS topic before sending to real users.
-
-### Stage 5: Operate
-
-- **Monitoring:** CloudWatch alarms on Lambda errors and throttles for `secure-api`, `ai-assist` and `pickup-timeout`; an AppSync 5xx alarm. Log retention 14 days.
-- **Cost:** Budgets alert from Stage 0. Main variable costs are Bedrock tokens (one short call per photo, need kit or match) and Rekognition images (three calls per photo). Both scale with usage only; check current pricing in the console.
-- **Safety:** CUSTODY_SECRET rotation only when no request is `accepted` or `picked_up`. Admin group membership reviewed weekly.
-- **Data:** enable DynamoDB point-in-time recovery on `Request`, `Listing`, `NeedItem` and `VolunteerProfile`.
-
-### Teardown (Path B)
-
-```bash
-npx ampx sandbox delete --profile capeofcare          # each developer sandbox
-```
-
-In the console: delete the Amplify app (removes the branch stacks), then check for **retained** resources and delete them by hand: the S3 media bucket, DynamoDB tables if retention was enabled, CloudWatch log groups, any leftover `pickup-*` EventBridge schedules, the Location API key, and the Budget if no longer needed.
-
-### Risks and mitigations (Path B)
-
-| Risk | Mitigation |
+| Backend (`amplify/`) | Written for every feature, including live tracking and handoff photos. Typechecks. **Never deployed**, so expect some fixes on first contact (Part 6). |
+| Website (React) | Finished. One codebase, two backends: built normally it talks to the local Express server; built with `VITE_RUNTIME_MODE=aws` it talks to Cognito, AppSync and S3 (Part 4). `amplify.yml` already builds it that way. |
+| AWS-mode client | **Written and typechecked, not yet run against real AWS.** Expect a few small fixes in Part 6, mostly field names and shapes. |
+| Backend gaps | Fixed in code (Part 3): signed-out reads, the new-volunteer limit, photo links and the richer views the pages need. |
+| Email | Cognito sends sign-up and password-reset codes. Notification emails are not built (Part 12 is optional). |
+
+### How long it takes
+
+| Part | Effort |
 |---|---|
-| Lambdas fail on first contact with real services (IAM, data shapes) | Stage 2 checklist plus CloudWatch; budget 1–2 days for fixes |
-| Nova Lite not enabled in ap-south-1 | All AI paths already fall back (manual form, nearest-first). Enable access early in Stage 0 |
-| Token groups stale after role change | Forced token refresh after `assignSelfRoles` / `updateVolunteerProfile` |
-| Chat not real-time on AWS until the subscription lands | 5-second polling as an interim |
-| Demo data mixed with real data | `isDemo` flags plus the Impact page toggle; never seed production after launch |
+| 1–2 Accounts, tools, services | ½ day |
+| 3–4 Read what the code already does | 15 minutes |
+| 5–6 Sandbox deploy and fixes | ½–1 day |
+| 7–9 Hosting, domain, admin and data | ½ day |
+| 10–11 Live tracking checks and full test | ½ day |
+| **Total** | **About 2–3 working days** |
 
-### Timeline (Path B)
+**Hackathon deadline.** Winter Hacks closes Sunday 20 December at midnight IST. A first deploy (Parts 1, 2, 5, 7 and 9) can fit in a day if nothing goes wrong, but it has never been run against real AWS. Record the demo video from the local app (`npm run dev`) first, which has every feature, so the submission is safe either way. Then deploy, and add the live link if it works in time.
 
-| Stage | Effort | Can run in parallel with |
+---
+
+## Part 1. Accounts and tools (½ day)
+
+### 1.1 AWS account and a spending limit
+
+1. Sign in to the AWS console as the root user once, turn on MFA for root (top right, your name, **Security credentials**, **Assign MFA device**), and do not use root again.
+2. Open **Billing and Cost Management → Budgets → Create budget → Monthly cost budget**.
+   - Amount: US$20.
+   - Alerts at 50 %, 80 % and 100 % to your email.
+3. Open **Billing → Billing preferences** and turn on **Receive Free Tier usage alerts**.
+
+Check: the budget shows on the Budgets page with three alerts.
+
+### 1.2 A deploy user (IAM Identity Center)
+
+Amplify recommends Identity Center (SSO) instead of long-lived access keys.
+
+1. Switch the console region to **Asia Pacific (Mumbai) ap-south-1** (top right).
+2. Open **IAM Identity Center → Enable**.
+3. **Users → Add user**: your name and email. Accept the invite email and set a password and MFA.
+4. **Permission sets → Create permission set → Predefined → AdministratorAccess**. (Amplify's own `AmplifyBackendDeployFullAccess` is enough for deploys, but you will also need the Cognito, Location, CloudWatch and DynamoDB consoles while setting up. Tighten this after launch.)
+5. **AWS accounts →** tick your account **→ Assign users or groups →** your user **→** the permission set.
+6. Copy the **AWS access portal URL** from the Identity Center dashboard.
+
+### 1.3 Tools on your computer
+
+Install:
+
+- **Node.js 22 LTS** (20 also works). Check: `node -v`.
+- **Git**. Check: `git --version`.
+- **AWS CLI v2**. Check: `aws --version`.
+
+Then connect the CLI to your deploy user:
+
+```powershell
+aws configure sso --profile capeofcare
+```
+
+Answer the prompts:
+
+| Prompt | Answer |
+|---|---|
+| SSO session name | `capeofcare` |
+| SSO start URL | the access portal URL from 1.2 |
+| SSO region | `ap-south-1` |
+| Registration scopes | press Enter |
+| Account and role | pick your account and `AdministratorAccess` |
+| Default client region | `ap-south-1` |
+| Output format | `json` |
+
+Check:
+
+```powershell
+aws sts get-caller-identity --profile capeofcare
+```
+
+It prints your account id. When the login expires (every few hours), run `aws sso login --profile capeofcare`.
+
+### 1.4 The project
+
+```powershell
+git clone https://github.com/m0bW/Donation_Project.git
+cd Donation_Project
+npm install
+npx ampx --version
+```
+
+Use `npm install`, not `npm ci` (see README). `npx ampx --version` should print a version; that is the Amplify Gen 2 CLI.
+
+### 1.5 One-time CDK bootstrap
+
+Amplify deploys with AWS CDK, which needs a bootstrap stack once per account and region:
+
+```powershell
+npx cdk bootstrap aws://<account-id>/ap-south-1 --profile capeofcare
+```
+
+If you skip this, the first `npx ampx sandbox` prints a link to do the same thing in the console.
+
+---
+
+## Part 2. Turn on the AWS services the app calls (30 minutes)
+
+Do these in region **ap-south-1**.
+
+### 2.1 Bedrock: Amazon Nova Lite
+
+1. Open **Amazon Bedrock → Model access** (left menu, at the bottom).
+2. **Modify model access**, tick **Amazon → Nova Lite**, **Next**, **Submit**.
+3. Open **Cross-region inference** and check that `apac.amazon.nova-lite-v1:0` is listed.
+
+Check: Nova Lite shows **Access granted**. Without it the app still works, but item drafts, need kits and match reasons fall back to manual forms and nearest-first order.
+
+### 2.2 Rekognition
+
+Nothing to turn on. It is called by the Lambdas with their own permissions.
+
+### 2.3 Amazon Location: a map key for the browser
+
+The backend creates its own tracker and geofence collection (Part 5). The browser only needs an API key to draw map tiles.
+
+1. Open **Amazon Location Service → API keys → Create API key**.
+2. Name: `capeofcare-web`.
+3. Resources: **Maps** (all styles) and **Places** are not needed in the browser; tick **Maps** only. (The backend calls Places and Routes itself.)
+4. Actions: `geo-maps:GetStaticMap`, `geo-maps:GetTile` (the console's Maps preset).
+5. Referrers: leave empty for now; you add your website address in Part 8.
+6. Expiry: none, or one year.
+7. Copy the key value. This is `VITE_LOCATION_API_KEY`.
+
+Without a key, maps show as a simple drawn diagram instead of real tiles. Everything else works.
+
+### 2.4 Cognito email limit (read, nothing to do yet)
+
+A new user pool sends emails through Cognito's built-in sender, which allows **about 50 emails a day**. That is fine for testing and a small pilot. Before real launch, switch the user pool to Amazon SES (Part 12).
+
+---
+
+## Part 3. Backend changes for AWS (done, read only)
+
+These were gaps between the backend and what the website needs. They are now in the code; this part says what changed so you know what to check in Part 6.
+
+### 3.1 Signed-out visitors can read homes, needs and items
+
+`amplify/data/resource.ts` gives **Organisation**, **Need** and **NeedItem** `allow.publicApiKey().to(['read'])`, and the queries `listListingsView`, `getImpactSummary` and `verifyCertificate` accept the public API key. The landing page and `/verify/<id>` therefore work signed out.
+
+This is safe: a home's phone number, certificate and exact pin are in `OrganisationPrivate` and `PlacePin`, which stay admin-only. Listings are served through `listListingsView`, which strips the owner and never returns a private address.
+
+The API key lasts 365 days (`expiresInDays: 365`). Any deploy within that time renews it.
+
+### 3.2 The new-volunteer limit
+
+`acceptDeliveryRequest` (`amplify/functions/secure-api/phase45.ts`) refuses a second active pickup for a volunteer with fewer than 2 completed deliveries and under 4 confirmed hours, the same numbers as the Cedar rule `new-volunteer-limit` in `shared/server/policy.ts`.
+
+### 3.3 Views the pages need
+
+The local server returns joined data (names, photos, the trip) in one call. The Lambdas now do the same, in `amplify/functions/secure-api/views.ts` and the files it is used from:
+
+| Operation | Returns |
+|---|---|
+| `getMe` (new) | the user with roles merged from Cognito groups, their volunteer profile, their homes and trust summary; or `needsProfile: true` for a brand-new account |
+| `listListingsView` (new) | listings with 15-minute photo links; `scope: "mine"` for your own |
+| `getRequestDetail`, `listMyRequests` | the full delivery view: item, photos, people's names, need, trip and (to those allowed) the pickup address |
+| `listSessions`, `listVolunteerApprovals`, `listSessionBookings` | home names, seats left, your booking, volunteer names and hours |
+| `listReports`, `listUsersAdmin`, `listStuckDeliveries`, `listOffers`, `listDeliveryFeed` | the names, counts and photos the admin, home and volunteer screens show |
+
+`amplify/backend.ts` lets the secure Lambda read `listings/*` from S3 to make those photo links, and sets the Cognito password rule to "at least 8 characters", the same as the app's forms.
+
+### 3.4 Check
+
+```powershell
+npm run typecheck
+npx tsc --noEmit -p amplify
+npm test
+```
+
+All must pass before you deploy.
+
+---
+
+## Part 4. The AWS-mode website (done, read only)
+
+The pages call `api.something(...)` from `src/lib/api.ts`. That file now picks one of two implementations when the site is built:
+
+| File | Used when | Talks to |
 |---|---|---|
-| 0 Prerequisites | ½ day | Stage 1 |
-| 1 AWS-mode client | 3–4 days | Stage 0 |
-| 2 Sandbox + hardening | 1–2 days | — |
-| 3 Seed + admin | ½ day | — |
-| 4 Hosting | ½ day | — |
-| **Total** | **≈ 6–8 working days** | |
+| `src/lib/api.local.ts` | normal build (`npm run dev`, `npm run build`) | the Express server at `/api/...` |
+| `src/lib/api.aws.ts` | `VITE_RUNTIME_MODE=aws` | Cognito, AppSync (GraphQL) and S3 |
+
+Both have the same methods and return the same shapes (`awsApi` is typed as `typeof localApi`, so TypeScript catches any mismatch). The unused one is left out of the bundle: the local build carries no Amplify code.
+
+### 4.1 Start-up
+
+In AWS mode `src/main.tsx` first calls `prepareApi()`, which fetches `/amplify_outputs.json` (the addresses of the user pool, API and bucket) and calls `Amplify.configure`. The file is written by each deploy and is not in git; `amplify.yml` copies it into `public/` before the build (Part 7.1). If it is missing, the browser console says so.
+
+### 4.2 Accounts
+
+| Screen | On AWS |
+|---|---|
+| Join | `signUp`, then the email-code page. Your name, area, roles and volunteer details are kept in the browser tab until the code is entered |
+| Email code | `confirmSignUp`, sign in, then `assignSelfRoles` and `updateMyProfile` save your profile, and the session refreshes so the new groups apply |
+| Sign in | `signIn`. An account that never entered its code gets a fresh code and goes to the email-code page |
+| Forgot password | Cognito emails a 6-digit code; the page links to **Enter the code** |
+| Reset password | asks for the code and the new password, then signs you in |
+| Change password | `updatePassword` |
+| Sign out | `signOut` |
+
+If an account signs in with no profile yet (for example, it was confirmed on another device), the first load creates one with the email name and Madhapur; the person can change both on the **You** page.
+
+Errors from the Lambdas become the same messages the local app shows: `Forbidden:` and `Unauthorized:` refusals (403, prefix removed), anything ending `not found.` (404), and everything else (400). Cognito errors (wrong code, existing account, wrong password) get plain-language messages.
+
+### 4.3 Photos
+
+Listing, handoff and certificate files upload straight to S3 into the person's own folder (`listings/<identity id>/...`, `handoffs/...`, `certificates/...`). A listing photo is then checked and drafted by `analyzeListingPhoto` in one call; a blocked photo shows the same message as locally. Pages only ever show short-lived links, never S3 keys.
+
+### 4.4 Live updates on the delivery page
+
+Locally the page listens to a server-sent event stream. On AWS it subscribes to `onTripSignal` for that delivery and re-reads the trip (which applies the who-sees-what rules) on each signal, and re-reads the delivery and chat every 4 seconds while the page is open.
+
+### 4.5 Not available on AWS
+
+Demo accounts, the demo drive and **Reset demo data** exist only in the local app; on AWS `health` reports `demo: false`, so those buttons are hidden.
+
+### 4.6 Map
+
+Set `VITE_LOCATION_API_KEY` (Part 7.2). `LiveMap` and `RouteMap` switch to Amazon Location tiles automatically.
+
+---
+
+## Part 5. First deploy to your own sandbox (1–2 hours)
+
+A sandbox is a private copy of the whole backend in your account, used for development. It is separate from production (Part 7).
+
+### 5.1 Store the custody secret
+
+The 6-digit pickup and delivery codes are derived from `CUSTODY_SECRET`. Generate one:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Store it for the sandbox:
+
+```powershell
+npx ampx sandbox secret set CUSTODY_SECRET --profile capeofcare
+```
+
+Paste the value when asked. Keep a copy in a password manager. **Never change it while any pickup is in progress**: codes already shown to donors and homes would stop working.
+
+### 5.2 Deploy
+
+```powershell
+npx ampx sandbox --profile capeofcare
+```
+
+It takes 10–20 minutes the first time and keeps watching your files; leave the window open while you work and press Ctrl+C when done (the stack stays).
+
+What it creates:
+
+- Cognito user pool and identity pool, with the four groups and the post-confirmation trigger.
+- AppSync API with 17 models, about 65 custom operations, an API key and the `onTripSignal` subscription.
+- 17 DynamoDB tables.
+- Five Lambdas: `secure-api`, `ai-assist`, `pickup-timeout`, `trip-events`, `trip-watchdog` (runs every minute).
+- A private S3 bucket (its generated name contains `capeofcaremedia`) with folders `listings/`, `voice/`, `handoffs/`, `certificates/`.
+- Stack `live-tracking`: tracker `capeofcare-trips`, geofence collection `capeofcare-stops`, tracker-to-geofence link, and an EventBridge rule that sends geofence ENTER events to `trip-events`.
+- An IAM role used by EventBridge Scheduler to call `pickup-timeout`.
+
+Check: the command ends with **Deployment completed** and writes `amplify_outputs.json` in the project folder.
+
+If it fails:
+
+| Error mentions | Fix |
+|---|---|
+| bootstrap, `CDKToolkit` | Run step 1.5 |
+| `ExpiredToken`, SSO | `aws sso login --profile capeofcare` |
+| `CUSTODY_SECRET` | Step 5.1 for this sandbox |
+| a resource name already exists (tracker or geofence collection) | Another sandbox or an older stack in the same account has it. Delete that stack, or rename the resource in `amplify/backend.ts` |
+| TypeScript errors | `npm run typecheck` and fix them; the deploy compiles the Lambdas |
+
+### 5.3 Run the website against the sandbox
+
+```powershell
+Copy-Item amplify_outputs.json public/
+$env:VITE_RUNTIME_MODE = 'aws'; npx vite
+```
+
+Open the address Vite prints. Do not run the local API server at the same time. To go back to local mode, close that terminal (or run `Remove-Item Env:VITE_RUNTIME_MODE`) and use `npm run dev` as usual.
+
+Check: open the browser console. There should be no "amplify_outputs.json is missing" error, and the landing page should load (empty until Part 9 adds homes).
+
+---
+
+## Part 6. Test and fix on the sandbox (1–2 days)
+
+This code has never run against real AWS services, so expect a handful of fixes, mostly IAM permissions and data shapes. Keep the CloudWatch log groups of the five Lambdas open (**CloudWatch → Log groups**, filter `amplify-`).
+
+Work through this list. After each fix, the running `ampx sandbox` redeploys on save.
+
+**Accounts**
+- [ ] Sign up with a real email. The code arrives; confirming signs you in; you are in the `donor` group (**Cognito → User pools → Users →** your user **→ Group memberships**).
+- [ ] Wrong password, unconfirmed account and duplicate email show plain messages.
+- [ ] **Forgot password** emails a code that resets the password.
+- [ ] After the email code, the **You** page shows the name, area and roles you chose on the Join form (not the email name).
+- [ ] Signing in to an account that never entered its code sends a new code and opens the email-code page.
+- [ ] **Register a home**: the certificate uploads, the home appears as pending, and an admin can open the certificate.
+- [ ] Signing out and back in keeps your roles; adding the volunteer role takes effect without signing out.
+
+**Security**
+- [ ] In the browser console, `client.models.Listing.create({...})` as a donor is **refused**. Only the custom mutations write.
+- [ ] Signed out, the landing page shows homes and needs (Part 3.1), and `/verify/<id>` shows a certificate with only three fields.
+- [ ] Choosing roles never offers `admin`.
+
+**Giving**
+- [ ] Upload a photo whose name contains `selfie`, or a real photo of a face: refused, and the S3 object is deleted (**S3 →** bucket **→ listings/**).
+- [ ] A safe photo gets the tag `capeofcare-moderation=passed` and a draft from Nova Lite.
+- [ ] Two browsers reserve the same item at once: one wins, the other is told it is no longer available (DynamoDB conditional write).
+
+**Delivery**
+- [ ] Claiming a pickup needs location consent.
+- [ ] Two volunteers claim the same pickup at once: exactly one wins.
+- [ ] Set `PICKUP_TIMEOUT_MINUTES` to `2` on the `secure-api` Lambda (**Lambda → secure-api → Configuration → Environment variables**), claim a pickup and wait: a schedule named `pickup-<request id>-...` appears in **EventBridge → Schedules**, fires, and the pickup returns to the feed. The next deploy resets the value to 180 (`amplify/backend.ts`).
+- [ ] Photos are required before both codes; a face in the photo is refused.
+- [ ] Codes work; the need's progress and the Impact page update.
+
+**Live tracking** (needs a phone; see Part 10 for HTTPS)
+- [ ] **Amazon Location → Trackers → capeofcare-trips → Devices** shows the request id with positions.
+- [ ] **Geofence collections → capeofcare-stops** has `<requestId>.pickup` and `<requestId>.drop` while the trip is active.
+- [ ] Walking into the pickup geofence moves the step to "At the pickup" (check `trip-events` logs).
+- [ ] Turning location off for 15 minutes creates a lost-signal warning (check `trip-watchdog` logs).
+- [ ] The donor stops seeing the position after pickup; the home starts.
+- [ ] With the delivery page open on two devices, a position or step change shows on the other within a few seconds (the `onTripSignal` subscription), and chat messages within about 4 seconds.
+
+**Volunteering**
+- [ ] A 1-seat session booked by two people at once: exactly one booking.
+- [ ] Confirming hours issues a certificate; the PDF's QR code opens `/verify/<id>`.
+
+**Logs**
+- [ ] No `AccessDenied` or `is not authorized to perform` in any Lambda log. For each one, add the missing action in `amplify/backend.ts` with the narrowest resource.
+
+---
+
+## Part 7. Production hosting (2–3 hours)
+
+Production is a separate copy of the backend, built and deployed by Amplify Hosting every time you push to `main`.
+
+### 7.1 The build file (already set)
+
+`amplify.yml` in the repository already has:
+
+```yaml
+frontend:
+  phases:
+    build:
+      commands:
+        - cp amplify_outputs.json public/amplify_outputs.json
+        - VITE_RUNTIME_MODE=aws npm run build
+```
+
+The backend phase (`npx ampx pipeline-deploy`) writes `amplify_outputs.json` before the frontend phase runs, and the frontend build switches the site to AWS mode. Nothing to change; just make sure this file is on `main`.
+
+### 7.2 Create the Amplify app
+
+1. Console, region **ap-south-1**: **AWS Amplify → Create new app → GitHub**.
+2. Authorise GitHub, pick repository `m0bW/Donation_Project`, branch `main`.
+3. Amplify detects Gen 2 and `amplify.yml`. Leave the build settings as detected.
+4. **Service role:** choose **Create and use a new service role**.
+5. **Advanced settings:**
+   - **Build image / Live package updates:** Node.js version `22`.
+   - **Environment variables:**
+
+     | Name | Value |
+     |---|---|
+     | `VITE_RUNTIME_MODE` | `aws` |
+     | `VITE_LOCATION_API_KEY` | the key from 2.3 |
+6. **Save and deploy.** Do not wait for it; add the secret now (next step), then redeploy.
+
+### 7.3 The production custody secret
+
+1. **Amplify →** your app **→ Hosting → Secrets → Manage secrets → Add new**.
+2. Key `CUSTODY_SECRET`, value: a **new** value generated as in 5.1 (do not reuse the sandbox's). Branch: `main`.
+3. Save it in your password manager.
+4. **Deployments → Redeploy this version**.
+
+### 7.4 Single-page app routing
+
+React Router handles paths like `/requests/abc`. Without a rewrite, refreshing such a page gives a 404.
+
+**Hosting → Rewrites and redirects → Manage → Add rewrite:**
+
+| Source | Target | Type |
+|---|---|---|
+| `</^[^.]+$\|\.(?!(css\|gif\|ico\|jpg\|jpeg\|js\|json\|png\|txt\|svg\|webp\|woff\|woff2\|ttf\|map)$)([^.]+$)/>` | `/index.html` | 200 (Rewrite) |
+
+Type it without the backslashes; they are only there for the table.
+
+### 7.5 Watch the first deploy
+
+**Deployments →** the running build. The backend phase takes 15–25 minutes the first time, the frontend 2–3 minutes.
+
+Check:
+- Both phases are green.
+- The `*.amplifyapp.com` address opens the landing page with homes and needs.
+- Refreshing `/needs` works (7.4).
+
+If the backend phase fails, open its log; the fixes are the same as the table in 5.2. If the frontend fails on `amplify_outputs.json`, check 7.1.
+
+### 7.6 Production settings to change once
+
+| Where | Setting |
+|---|---|
+| **DynamoDB → Tables →** `Request`, `Listing`, `NeedItem`, `VolunteerProfile`, `Certificate`, `Organisation` **→ Backups** | Turn on **Point-in-time recovery** |
+| **CloudWatch → Log groups →** each `amplify-...` group | Retention: 30 days |
+| **Cognito → User pools →** production pool **→ Sign-in experience** | MFA optional; account recovery by email only |
+
+---
+
+## Part 8. Domain and HTTPS (30 minutes, optional)
+
+The `*.amplifyapp.com` address already has HTTPS, which phones need for the camera and location.
+
+To use your own domain:
+
+1. **Amplify → Hosting → Custom domains → Add domain**.
+2. If the domain is in Route 53, Amplify sets the records. Otherwise add the CNAME records it shows at your registrar.
+3. Wait for **Available** (up to an hour). Amplify issues the certificate.
+
+Then restrict the map key: **Amazon Location → API keys → capeofcare-web → Edit → Referrers**, add `https://<your-domain>/*` and `https://main.<app-id>.amplifyapp.com/*`.
+
+---
+
+## Part 9. First admin and starting data (1–2 hours)
+
+### 9.1 Make yourself admin
+
+Nobody can make themselves admin in the app, by design.
+
+1. Sign up on the production site with your email and confirm it.
+2. Find the user pool id: **Cognito → User pools →** the pool whose name contains your app and `main`.
+3. Add yourself to `admin`:
+
+   ```powershell
+   aws cognito-idp admin-add-user-to-group --profile capeofcare --region ap-south-1 --user-pool-id <pool-id> --username <your-email> --group-name admin
+   ```
+
+4. Sign out and in again. The **Admin** tab appears.
+
+### 9.2 Starting data
+
+Choose one:
+
+- **Real data (recommended for launch).** Homes register themselves; you approve them in **Admin → Organisations** after checking the certificate, registration number and phone. Homes post needs; donors list items.
+- **Sample data (for a demo).** Write `scripts/seed-aws.ts` that reads `shared/seedData.ts` and creates the sample homes, needs, items and sessions with an admin-authorised data client (sign in as your admin user in the script with `aws-amplify/auth`). Mark every record `isDemo: true` so the Impact page's **Live activity only** switch hides them. Never seed sample data into production after real users join.
+
+### 9.3 Accounts for each role
+
+The demo switcher does not exist on AWS. To show every flow, create one real account per role (use email aliases like `you+donor@...` if your provider supports them):
+
+| Account | How |
+|---|---|
+| Donor | Sign up |
+| Home staff | Sign up, choose "I run a home", register the home, approve it as admin |
+| Delivery volunteer | Sign up, choose volunteer, ask a home to approve with the "I saw their photo ID" box |
+| Admin | 9.1 |
+
+---
+
+## Part 10. Live tracking in production (1 hour)
+
+### 10.1 What runs
+
+- The volunteer's phone sends positions with `updateTripLocation`. The Lambda checks the rules (`shared/geo.ts`) and stores them in the tracker.
+- Arriving at a stop: the tracker's geofence ENTER event goes through EventBridge to `trip-events`, which moves the step forward.
+- Every minute `trip-watchdog` scans active trips for lost signal, long stops and moving away, and notifies people.
+- Viewers get an `onTripSignal` and re-read `getTrip`, which decides what each person may see.
+
+### 10.2 Phone checklist
+
+- Open the site over HTTPS (the Amplify address or your domain).
+- Allow location when asked. On iPhone: **Settings → Privacy → Location Services → Safari Websites → While Using**.
+- Keep the delivery page open. The page keeps the screen awake while a trip is active; if the screen locks, positions pause and the watchdog warns after 15 minutes.
+
+### 10.3 The Android app (background location)
+
+For volunteers who need location with the screen off, build the Android app from the same site:
+
+```powershell
+$env:CAPACITOR_SERVER_URL = 'https://<your-domain-or-amplify-address>'
+npx cap add android
+npm run app:sync
+npm run app:open
+```
+
+In Android Studio, add the location and foreground-service permissions listed in `docs/LIVE_TRACKING_PLAN.md` to `AndroidManifest.xml`, then **Build → Build APK**. Install the APK on volunteers' phones (or publish through Google Play's internal testing).
+
+---
+
+## Part 11. Full test on production (2–3 hours)
+
+Work through [AWS_TEST_CHECKLIST.md](AWS_TEST_CHECKLIST.md) with the accounts from 9.3. Section 10 there proves each AWS service is really doing the work.
+
+---
+
+## Part 12. Notification emails with SES (optional, ½ day)
+
+In-app notifications already work. To also email them, and to lift Cognito's 50-a-day limit:
+
+1. **Amazon SES → Identities → Create identity → Domain.** Add the DNS records it shows. Wait for **Verified**.
+2. **SES → Account dashboard → Request production access.** New accounts can only email verified addresses until AWS approves this (usually a day).
+3. Cognito: in `amplify/auth/resource.ts`, set `senders: { email: { fromEmail: 'no-reply@<your-domain>' } }` so Cognito sends through SES.
+4. Notifications: grant `secure-api` `ses:SendEmail` on that identity in `amplify/backend.ts` and pass the sender address as an environment variable. In `notifyUsers()` (`amplify/functions/secure-api/usability.ts`), email only the important kinds: `reserved`, `offer_received`, `claimed`, `delivered`, `cancelled`, `org_reviewed`, `trip_alert`. Never email chat messages.
+5. Add an "Email me" switch on the account page, an unsubscribe link, and an SNS topic for bounces and complaints before emailing real users.
+
+---
+
+## Part 13. Run it
+
+### Updating
+
+Push to `main`. Amplify rebuilds the backend and the website. Watch **Deployments**; a failed build leaves the previous version live.
+
+For larger changes, test on your sandbox first (`npx ampx sandbox`), or connect a second branch (for example `staging`) in Amplify, which gets its own full backend.
+
+### Monitoring
+
+1. **CloudWatch → Alarms → Create alarm** for each Lambda: metric `Errors` above 5 in 5 minutes, and `Throttles` above 0. Send to an SNS topic that emails you.
+2. AppSync: metric `5XXError` above 5 in 5 minutes.
+3. Look at **Admin → Stuck deliveries** and **Live deliveries** daily during the pilot.
+
+### Costs to expect
+
+| Item | Pricing basis |
+|---|---|
+| Amplify Hosting | Per build minute and GB served |
+| AppSync, Lambda, DynamoDB on-demand | Per request; free tier covers a pilot |
+| Rekognition | About three image calls per listing photo and per handoff photo |
+| Bedrock Nova Lite | One short call per draft, need kit or match |
+| Amazon Location | Per position stored, per geofence check, per route and geocode call |
+| `trip-watchdog` | One Lambda run a minute, about 43,000 a month (inside the free tier) |
+
+Check current prices in the console; the budget from 1.1 warns you early.
+
+### Safety
+
+- Change `CUSTODY_SECRET` only when no request is `accepted` or `picked_up` (**Admin → Live deliveries** is empty).
+- Review the `admin` group monthly (**Cognito → Groups → admin**).
+- Suspend abusive accounts from **Admin → People**; this also disables them in Cognito.
+
+---
+
+## Part 14. Removing everything
+
+1. Each developer: `npx ampx sandbox delete --profile capeofcare`.
+2. **Amplify →** your app **→ App settings → General → Delete app**. This removes each branch's backend.
+3. Delete what CloudFormation keeps on purpose:
+   - the S3 bucket (empty it first);
+   - DynamoDB tables, if any remain;
+   - CloudWatch log groups starting with `/aws/lambda/amplify-`;
+   - leftover schedules in **EventBridge → Schedules** named `pickup-...`;
+   - the Location API key `capeofcare-web`.
+4. Delete the budget if you no longer need it.
+
+---
+
+## Trust rules on AWS
+
+The Cedar file `shared/policies/capeofcare.cedar` is the source of truth. The Lambdas enforce the same rules in code:
+
+| Rule (Cedar policy id) | Where it is enforced on AWS |
+|---|---|
+| `email-not-verified` | Cognito: nobody can sign in before confirming their email |
+| `id-not-checked` | `acceptDeliveryRequest` |
+| `new-volunteer-limit` | `acceptDeliveryRequest` (Part 3.2) |
+| `volunteer-id-not-seen` | `reviewVolunteerApproval` |
+| `home-checks-incomplete` | `reviewOrganisation` |
+| `no-self-approval`, `account-suspended` | The Lambdas, plus Cognito disabling suspended users |
+| `location-consent-required`, `volunteer-under-review` | `checkTripClaim`, called from `acceptDeliveryRequest` |
+| `handoff-photo-required` | `requireHandoffPhoto`, called from both code checks |
+| Who sees a live trip | `viewFor` in `amplify/functions/shared/trips.ts` |
+
+Private data stays private: certificates (`certificates/`) are readable only by the uploader and admins; a home's phone and certificate key are in the admin-only `OrganisationPrivate` model; exact pins are in the admin-only `PlacePin` model and reach only the volunteer on an active delivery.
+
+**Later:** load the same Cedar file into **Amazon Verified Permissions** and call `IsAuthorized` from the Lambdas, so one file governs both the local server and AWS.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Landing page empty when signed out | No approved homes yet, or the API key expired (365 days) | Approve a home (Part 9); redeploy to renew the key |
+| "Not authorized" on every call after choosing a role | Old token without the new group | The client must call `fetchAuthSession({ forceRefresh: true })` after `assignSelfRoles` |
+| Sign-up email never arrives | Cognito's daily limit, or spam folder | Wait, check spam, or set up SES (Part 12) |
+| Photo upload refused for every photo | `ai-assist` cannot reach Rekognition, so it fails closed | Check its log for `AccessDenied` |
+| Item drafts always empty | Nova Lite not enabled | Part 2.1 |
+| Codes stopped working | `CUSTODY_SECRET` changed | Restore the previous value |
+| Map is a drawing, not tiles | `VITE_LOCATION_API_KEY` missing or the referrer not allowed | Part 2.3 and Part 8, then redeploy |
+| Live position never moves | Page not on HTTPS, location blocked, or screen locked | Part 10.2 |
+| Refreshing a page gives 404 | Rewrite missing | Part 7.4 |

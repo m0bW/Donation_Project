@@ -7,3 +7,4 @@ local-server/.data
 .env.local
 *.log
 tsconfig.tsbuildinfo
+public/amplify_outputs.json

@@ -106,6 +106,8 @@ export const en = {
   'auth.forgotBody': 'Enter the email you signed up with. We will send a link that works for 30 minutes.',
   'auth.sendLink': 'Send reset link',
   'auth.devLink': 'Local test mode has no email. Use this link instead:',
+  'auth.enterCode': 'Enter the code',
+  'auth.resetCode': '6-digit code from the email',
   'auth.resetTitle': 'Choose a new password',
   'auth.resetButton': 'Save new password',
   'auth.backToSignIn': 'Back to sign in',

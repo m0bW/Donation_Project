@@ -20,8 +20,8 @@ Status: **built (Phases 1 to 4).** The rest of this document is the original pla
   - The donor, the home and admins see both photos on the delivery page, with "Confirmed at the spot" when the phone was near the confirmed pin.
 - **Phase 3, exact spots and AWS.**
   - Donors (account page) and homes (dashboard) confirm a pin. The pin comes from the address (Amazon Location Places when on), "Use where I am now", or nudging.
-  - Path A gets an Amazon Location tracker behind `LOCAL_USE_AWS_TRACKING=true`.
-  - Path B gets the full backend (see "Path B" below).
+  - On AWS (Amplify): tracker, geofences, the `trip-events` and `trip-watchdog` Lambdas and the `onTripSignal` subscription (see "Path B" below and DEPLOYMENT.md Part 10).
+  - The local server can also store positions in an Amazon Location tracker, behind `LOCAL_USE_AWS_TRACKING=true` (development only).
 - **Phase 4, native app.** This is a Capacitor wrapper (`capacitor.config.ts`). Inside the app, `src/lib/nativeLocation.ts` uses `@capacitor-community/background-geolocation`, so location keeps flowing with the screen off. See "Building the Android app" below.
 - **Demo drive.** In demo mode the volunteer (or an admin) can press **Demo drive** to move the volunteer to the next stop. It runs faster than real time, so its points skip the speed check. Real trips never use it.
 
@@ -37,7 +37,7 @@ Change any of these in `shared/policies/capeofcare.cedar` (visibility) or `local
 
 ### Building the Android app (Phase 4)
 
-You need Android Studio and a deployed HTTPS site (Path A).
+You need Android Studio and the deployed HTTPS site (DEPLOYMENT.md Part 7).
 
 ```bash
 CAPACITOR_SERVER_URL=https://<your-domain> npm run app:sync   # first time: npx cap add android
@@ -62,8 +62,8 @@ The plugin's README has the exact lines. Then build an APK from Android Studio. 
 | Rules (pure, shared) | `shared/geo.ts` |
 | Who sees what | `shared/policies/capeofcare.cedar` (trip policies), `shared/server/policy.ts` |
 | Local server | `local-server/tracking.ts`, `local-server/routes/trips.ts`, `routes/custody.ts`, `routes/requests.ts`, `timeouts.ts` (watchdog every 30 s) |
-| AWS (Path A) | `shared/server/awsTracking.ts` |
-| AWS (Path B) | `amplify/functions/shared/trips.ts`, `functions/secure-api/tracking.ts`, `functions/trip-events/`, `functions/trip-watchdog/`, `data/publishTripSignal.js`, `data/onTripSignal.js`, `backend.ts` |
+| Local server with AWS (development) | `shared/server/awsTracking.ts` |
+| AWS (Amplify) | `amplify/functions/shared/trips.ts`, `functions/secure-api/tracking.ts`, `functions/trip-events/`, `functions/trip-watchdog/`, `data/publishTripSignal.js`, `data/onTripSignal.js`, `backend.ts` |
 | Screens | `src/lib/useTripSharing.ts`, `src/lib/nativeLocation.ts`, `src/components/LiveTripCard.tsx`, `LiveMap.tsx`, `HandoffPhoto.tsx`, `LocationConsentDialog.tsx`, `PinPicker.tsx`, `AdminTools.tsx` (`LiveTripsTab`) |
 | Tests | `tests/geo.test.ts`, `tests/tracking.test.ts` |
 

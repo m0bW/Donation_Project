@@ -66,7 +66,7 @@ const schema = a
         darpanId: a.string(),
         verification: a.json(),
       })
-      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read'])]),
+      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read']), allow.publicApiKey().to(['read'])]),
 
     // Contact phone and certificate location: admins only, never readable by other users.
     OrganisationPrivate: a
@@ -98,7 +98,7 @@ const schema = a
         aiAssisted: a.boolean(),
         isDemo: a.boolean(),
       })
-      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read'])]),
+      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read']), allow.publicApiKey().to(['read'])]),
 
     NeedItem: a
       .model({
@@ -110,7 +110,7 @@ const schema = a
         quantityPledged: a.integer().required(),
         quantityReceived: a.integer().required(),
       })
-      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read'])]),
+      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read']), allow.publicApiKey().to(['read'])]),
 
     Listing: a
       .model({
@@ -200,6 +200,7 @@ const schema = a
         hours: a.float().required(),
         seats: a.integer().required(),
         seatsBooked: a.integer().required(),
+        description: a.string(),
       })
       .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read'])]),
 
@@ -767,6 +768,20 @@ const schema = a
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.custom({ entry: './onTripSignal.js' })),
 
+    // Website views that match the local server's responses (amplify/functions/secure-api/views.ts).
+    getMe: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    listListingsView: a
+      .query()
+      .arguments({ scope: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
     getImpactSummary: a
       .query()
       .arguments({ includeDemo: a.boolean() })
@@ -783,7 +798,7 @@ export const data = defineData({
   authorizationModes: {
     defaultAuthorizationMode: 'userPool',
     apiKeyAuthorizationMode: {
-      expiresInDays: 30,
+      expiresInDays: 365,
     },
   },
 });

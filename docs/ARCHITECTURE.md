@@ -249,4 +249,4 @@ Who may do what is written once, as Cedar policies, in `shared/policies/capeofca
 
 The trip rules themselves are pure functions in `shared/geo.ts`, shared by the local server and the Lambdas. They cover phases, arrival time, impossible jumps, handoff distance and the lost-signal watchdog.
 
-Homes give their registration type (Child Care Institution under the JJ Act, trust, society or Section 8 company), registration number, optional NGO Darpan ID, a phone number and a certificate. The phone and certificate are visible to admins only. On AWS (Path B) the Lambdas enforce the same rules in code, and the next step is to load this file into Amazon Verified Permissions.
+Homes give their registration type (Child Care Institution under the JJ Act, trust, society or Section 8 company), registration number, optional NGO Darpan ID, a phone number and a certificate. The phone and certificate are visible to admins only. On AWS (Amplify) the Lambdas enforce the same rules in code, and the next step is to load this file into Amazon Verified Permissions.

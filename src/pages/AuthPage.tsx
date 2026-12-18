@@ -286,7 +286,8 @@ export function AuthPage() {
       if (mode === 'login') {
         const res = await api.login({ email, password });
         setSession(res.token, res.user, res.volunteerProfile, res.organisations);
-        navigate(nextPath);
+        // On AWS an unconfirmed account can't sign in yet: a fresh code has been emailed.
+        navigate(res.token === 'pending' ? `/verify-email?next=${encodeURIComponent(nextPath)}` : nextPath);
         return;
       }
       if (!adult) throw new Error('Confirm that you are 18 or older to join.');
