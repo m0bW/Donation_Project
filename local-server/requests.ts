@@ -7,6 +7,7 @@ import {
 } from '../shared/requests';
 import { sanitizeListingForPublic } from '../shared/matching';
 import type { Request as DonationRequest, User } from '../shared/types';
+import { notify } from './notifications';
 import { emitRequestEvent } from './requestEvents';
 import { pickupDeadlineFrom, pickupTimeoutMinutes } from './timeouts';
 import type { DatabaseState, LocalStore } from './store';
@@ -189,6 +190,12 @@ export async function reserveListingAtomically(params: {
 
     state.requests.unshift(newRequest);
     params.store.save();
+    notify(params.store, [listing.donorId], {
+      kind: 'reserved',
+      title: `${org.name} reserved your ${listing.title}`,
+      body: delivery === 'volunteer' ? 'An 18+ volunteer will collect it. You will get a pickup code.' : `Please take it to ${org.address}.`,
+      link: `/requests/${newRequest.id}`,
+    });
 
     return {
       request: stripSensitiveRequestFields(newRequest),
@@ -253,6 +260,12 @@ export async function acceptDeliveryRequestAtomically(params: {
 
     params.store.save();
     emitRequestEvent(request.id, 'request', { status: request.status, timeline: request.timeline });
+    notify(params.store, [request.donorId, state.organisations.find((o) => o.id === request.orgId)?.ownerId], {
+      kind: 'claimed',
+      title: `${actor.name} will collect the item`,
+      body: 'Open the handoff for the pickup code and chat.',
+      link: `/requests/${request.id}`,
+    });
     return buildRequestDetailForViewer(request, state, actor);
   });
 }

@@ -26,12 +26,15 @@ export function safeEqual(a: string, b: string): boolean {
 interface TokenPayload {
   sub: string;
   exp: number;
+  /** Issued-at in ms; lets a password change sign out every older session. */
+  iat?: number;
 }
 
 export function signAuthToken(userId: string, ttlSeconds = 60 * 60 * 24): string {
   const payload: TokenPayload = {
     sub: userId,
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+    iat: Date.now(),
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
   return `${encoded}.${hmac(encoded)}`;
@@ -66,7 +69,8 @@ export function attachAuthMiddleware(store: LocalStore) {
       const payload = verifyAuthToken(token);
       if (payload) {
         const user = store.getState().users.find((u) => u.id === payload.sub);
-        if (user) {
+        const revoked = user?.passwordChangedAt && (payload.iat ?? 0) < new Date(user.passwordChangedAt).getTime();
+        if (user && !revoked) {
           req.currentUser = user;
         }
       }

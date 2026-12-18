@@ -152,6 +152,8 @@ export const listingDraftSchema = z.object({
 });
 
 export const createListingSchema = listingDraftSchema.extend({
+  /** "I can give this": offer the new listing straight to this need item. */
+  offerToNeedItemId: z.string().min(1).optional(),
   photoKeys: z.array(z.string().min(1)).max(4).default([]),
   pickupSlot: z.string().trim().max(40).optional(),
   deliveryPreference: z.enum(['donor', 'volunteer']).default('volunteer'),
@@ -241,3 +243,35 @@ export const confirmBookingSchema = z.object({
   attended: z.boolean(),
   hours: z.number().min(0).max(12).optional(),
 });
+
+// --- Usability: profile, passwords, listing edits, offers ---
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80).optional(),
+  area: areaSchema.optional(),
+  addressPrivate: z.string().trim().max(200).refine(noGovernmentId, { message: NO_ID_MESSAGE }).optional(),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Enter your current password.'),
+  newPassword: z.string().min(8, 'The new password must be at least 8 characters.'),
+});
+
+export const forgotPasswordSchema = z.object({ email: z.string().trim().email('Enter the email you signed up with.') });
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(20, 'This reset link is incomplete.'),
+  newPassword: z.string().min(8, 'The new password must be at least 8 characters.'),
+});
+
+export const updateListingSchema = listingDraftSchema
+  .partial()
+  .extend({
+    pickupSlot: z.string().trim().max(40).optional(),
+    deliveryPreference: z.enum(['donor', 'volunteer']).optional(),
+    addressPrivate: z.string().trim().max(200).refine(noGovernmentId, { message: NO_ID_MESSAGE }).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update.' });
+
+export const cancelRequestSchema = z.object({ reason: z.string().trim().max(200).optional() });
+
+export const respondToOfferSchema = z.object({ accept: z.boolean() });

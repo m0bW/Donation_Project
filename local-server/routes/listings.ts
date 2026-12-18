@@ -7,6 +7,7 @@ import type { Listing, MediaAsset, PublicListing } from '../../shared/types';
 import type { AiProvider } from '../aiProvider';
 import { type AuthenticatedRequest, hmac, requireRole, safeEqual } from '../auth';
 import type { LocalStore } from '../store';
+import { attachOffer } from './manage';
 
 const MEDIA_URL_TTL_SECONDS = 15 * 60;
 const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -140,6 +141,14 @@ export function registerListingRoutes(app: Express, store: LocalStore, ai: AiPro
     };
     state.listings.unshift(listing);
     store.save();
+    if (parsed.data.offerToNeedItemId) {
+      const problem = attachOffer(store, listing.id, parsed.data.offerToNeedItemId);
+      if (problem) {
+        state.listings.splice(state.listings.indexOf(listing), 1);
+        store.save();
+        return fail(res, 400, problem);
+      }
+    }
     res.status(201).json({ listing: presentListing(listing, user.id) });
   });
 
