@@ -75,6 +75,13 @@ export const AI_TIMEOUT_MS = 8000;
 export const MODERATION_MIN_CONFIDENCE = 60;
 export const MAX_KIT_ITEMS = 8;
 
+// --- Flow 9 ---
+/** An accepted pickup returns to the feed if not picked up within this many minutes. */
+export const DEFAULT_PICKUP_TIMEOUT_MINUTES = 180;
+/** Average city speed for route time estimates when no routing service is available. */
+export const CITY_SPEED_KMH = 18;
+export const MAX_SESSION_HOURS = 12;
+
 export const CATEGORY_LABELS: Record<AllowedCategory, string> = {
   clothes: 'Clothes',
   books: 'Books',

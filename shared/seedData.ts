@@ -1,5 +1,5 @@
 import { HYDERABAD_LOCALITIES } from './constants';
-import type { Listing, Need, NeedItem, Organisation, User, VolunteerProfile } from './types';
+import type { Booking, Listing, Need, NeedItem, Organisation, Session, User, VolunteerApproval, VolunteerProfile } from './types';
 
 const BASE_TIME = '2026-12-17T08:00:00.000Z';
 
@@ -463,3 +463,72 @@ export const DEMO_LISTINGS: Listing[] = [
     createdAt: BASE_TIME,
   },
 ];
+
+/**
+ * Flow 9 demo: sessions, approvals and one past booking, dated relative to "now" so there is always
+ * something upcoming to book and something finished to confirm.
+ */
+export function buildDemoSessionData(now = new Date()): {
+  sessions: Session[];
+  volunteerApprovals: VolunteerApproval[];
+  bookings: Booking[];
+} {
+  const at = (daysFromNow: number, istHour: number) => {
+    const d = new Date(now.getTime() + daysFromNow * 86_400_000);
+    d.setUTCHours(istHour - 6, 30, 0, 0); // IST = UTC+5:30, so 10:00 IST = 04:30 UTC
+    return d.toISOString();
+  };
+  const created = now.toISOString();
+  return {
+    sessions: [
+      {
+        id: 'demo-session-1',
+        orgId: 'demo-org-1',
+        title: 'Saturday reading circle',
+        description: 'Read aloud with small groups of children aged 6 to 10, in English or Telugu.',
+        skills: ['reading_mentoring', 'telugu_hindi'],
+        startsAt: at(3, 10),
+        hours: 2,
+        seats: 6,
+        seatsBooked: 1,
+        createdAt: created,
+        isDemo: true,
+      },
+      {
+        id: 'demo-session-2',
+        orgId: 'demo-org-2',
+        title: 'Library shelving and sorting',
+        description: 'Sort donated books by class level and label the reading room shelves.',
+        skills: ['library_setup', 'sorting'],
+        startsAt: at(5, 15),
+        hours: 3,
+        seats: 4,
+        seatsBooked: 0,
+        createdAt: created,
+        isDemo: true,
+      },
+      {
+        id: 'demo-session-past',
+        orgId: 'demo-org-1',
+        title: 'Art and craft afternoon',
+        description: 'Paper craft and colouring with the after-school group.',
+        skills: ['craft'],
+        startsAt: at(-2, 15),
+        hours: 2,
+        seats: 5,
+        seatsBooked: 1,
+        createdAt: created,
+        isDemo: true,
+      },
+    ],
+    volunteerApprovals: [
+      { id: 'demo-org-1#demo-vol-3', orgId: 'demo-org-1', userId: 'demo-vol-3', status: 'approved', reviewedAt: created, createdAt: created, isDemo: true },
+      { id: 'demo-org-1#demo-vol-4', orgId: 'demo-org-1', userId: 'demo-vol-4', status: 'pending', createdAt: created, isDemo: true },
+      { id: 'demo-org-2#demo-donor-vol-1', orgId: 'demo-org-2', userId: 'demo-donor-vol-1', status: 'approved', reviewedAt: created, createdAt: created, isDemo: true },
+    ],
+    bookings: [
+      { id: 'demo-booking-1', sessionId: 'demo-session-1', orgId: 'demo-org-1', userId: 'demo-vol-3', status: 'booked', hoursConfirmed: 0, createdAt: created, isDemo: true },
+      { id: 'demo-booking-past', sessionId: 'demo-session-past', orgId: 'demo-org-1', userId: 'demo-vol-3', status: 'booked', hoursConfirmed: 0, createdAt: created, isDemo: true },
+    ],
+  };
+}

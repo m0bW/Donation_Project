@@ -116,6 +116,7 @@ export function presentRequestDetail(
     },
     donorName: donor?.name ?? 'Donor',
     volunteerName: volunteer?.name,
+    pickupDeadline: reqRecord.status === 'accepted' ? reqRecord.pickupDeadline : undefined,
     ...(donorAddressPrivate !== undefined ? { donorAddressPrivate } : {}),
     ...(donorLat !== undefined ? { donorLat } : {}),
     ...(donorLng !== undefined ? { donorLng } : {}),
@@ -294,6 +295,7 @@ export function registerCustodyRoutes(app: Express, store: LocalStore) {
 
     reqRecord.status = 'picked_up';
     reqRecord.attempts = 0;
+    reqRecord.pickupDeadline = undefined;
     reqRecord.timeline.push({
       status: 'picked_up',
       at: new Date().toISOString(),

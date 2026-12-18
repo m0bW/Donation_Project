@@ -8,6 +8,7 @@ import {
 import { sanitizeListingForPublic } from '../shared/matching';
 import type { Request as DonationRequest, User } from '../shared/types';
 import { emitRequestEvent } from './requestEvents';
+import { pickupDeadlineFrom, pickupTimeoutMinutes } from './timeouts';
 import type { DatabaseState, LocalStore } from './store';
 
 export class AtomicHttpError extends Error {
@@ -202,6 +203,7 @@ export async function acceptDeliveryRequestAtomically(params: {
   actor: User;
   requestId: string;
   artificialDelayMs?: number;
+  pickupTimeoutMinutes?: number;
 }) {
   return withStoreLock(params.store, async () => {
     const { actor } = params;
@@ -241,6 +243,7 @@ export async function acceptDeliveryRequestAtomically(params: {
     const now = new Date().toISOString();
     request.status = 'accepted';
     request.volunteerId = actor.id;
+    request.pickupDeadline = pickupDeadlineFrom(new Date(now), pickupTimeoutMinutes(params.pickupTimeoutMinutes));
     request.timeline.push({
       status: 'accepted',
       at: now,

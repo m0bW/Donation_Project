@@ -8,6 +8,7 @@ import { buildDeliveryFeed, canVolunteerAcceptDeliveries } from '../../../shared
 import { reserveListingSchema, volunteerProfileSchema } from '../../../shared/schemas';
 import type { Listing, Need, NeedItem, Organisation, Request as DonationRequest, TimelineEvent, VolunteerProfile } from '../../../shared/types';
 import { claimRequestCond, reserveListingTx } from '../shared/atomic';
+import { schedulePickupTimeout } from './phase9';
 import { type Caller, type ResolverEvent, firstIssue, getDataClient, listAll, requireGroup, unwrap } from '../shared/lambdaUtils';
 
 const cognito = new CognitoIdentityProviderClient({});
@@ -118,9 +119,14 @@ export async function acceptDeliveryRequestLambda(event: ResolverEvent, caller: 
     ...parseTimeline(request.timeline),
     { status: 'accepted', at: new Date().toISOString(), actorRole: 'volunteer', note: `Accepted by ${user?.name ?? 'a volunteer'} (18+ verified)` },
   ];
+  // Flow 9: deadline + one-shot EventBridge schedule. The claim itself is the conditional write below.
+  const minutes = Number(process.env.PICKUP_TIMEOUT_MINUTES) || 180;
+  const deadline = new Date(Date.now() + minutes * 60_000).toISOString();
   // Conditional write: throws a 409-style error if anyone else got there first.
-  await claimRequestCond(requestId, caller.sub, timeline);
-  return { requestId, status: 'accepted' };
+  await claimRequestCond(requestId, caller.sub, timeline, deadline);
+  const { scheduleName } = await schedulePickupTimeout(requestId, caller.sub).catch(() => ({ scheduleName: undefined }));
+  if (scheduleName) await client.models.Request.update({ id: requestId, timeoutScheduleName: scheduleName });
+  return { requestId, status: 'accepted', pickupDeadline: deadline };
 }
 
 export async function listDeliveryFeedLambda(event: ResolverEvent, caller: Caller) {

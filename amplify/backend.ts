@@ -1,10 +1,11 @@
 import { defineBackend } from '@aws-amplify/backend';
 import { Stack } from 'aws-cdk-lib';
-import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { DEFAULT_BEDROCK_MODEL_ID } from '../shared/constants';
 import { auth } from './auth/resource';
 import { data } from './data/resource';
 import { aiAssist } from './functions/ai-assist/resource';
+import { pickupTimeout } from './functions/pickup-timeout/resource';
 import { secureApi } from './functions/secure-api/resource';
 import { storage } from './storage/resource';
 
@@ -19,6 +20,7 @@ export const backend = defineBackend({
   storage,
   secureApi,
   aiAssist,
+  pickupTimeout,
 });
 
 const bucket = backend.storage.resources.bucket;
@@ -49,6 +51,33 @@ backend.secureApi.addEnvironment('NEED_ITEM_TABLE', tables['NeedItem'].tableName
 tables['Listing'].grantReadWriteData(secureLambda);
 tables['Request'].grantReadWriteData(secureLambda);
 tables['NeedItem'].grantReadWriteData(secureLambda);
+
+// Flow 9: seats/hours transactions, Amazon Location routes, and the pickup-timeout schedule.
+backend.secureApi.addEnvironment('SESSION_TABLE', tables['Session'].tableName);
+backend.secureApi.addEnvironment('BOOKING_TABLE', tables['Booking'].tableName);
+backend.secureApi.addEnvironment('VOLUNTEER_PROFILE_TABLE', tables['VolunteerProfile'].tableName);
+tables['Session'].grantReadWriteData(secureLambda);
+tables['Booking'].grantReadWriteData(secureLambda);
+tables['VolunteerProfile'].grantReadWriteData(secureLambda);
+secureLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['geo-routes:CalculateRoutes'],
+    resources: [`arn:aws:geo-routes:${Stack.of(secureLambda).region}::provider/default`],
+  }),
+);
+
+const timeoutLambda = backend.pickupTimeout.resources.lambda;
+backend.pickupTimeout.addEnvironment('REQUEST_TABLE', tables['Request'].tableName);
+tables['Request'].grantReadWriteData(timeoutLambda);
+const schedulerRole = new Role(Stack.of(timeoutLambda), 'PickupTimeoutSchedulerRole', {
+  assumedBy: new ServicePrincipal('scheduler.amazonaws.com'),
+});
+timeoutLambda.grantInvoke(schedulerRole);
+backend.secureApi.addEnvironment('PICKUP_TIMEOUT_FUNCTION_ARN', timeoutLambda.functionArn);
+backend.secureApi.addEnvironment('SCHEDULER_ROLE_ARN', schedulerRole.roleArn);
+backend.secureApi.addEnvironment('PICKUP_TIMEOUT_MINUTES', '180');
+secureLambda.addToRolePolicy(new PolicyStatement({ actions: ['scheduler:CreateSchedule'], resources: ['*'] }));
+secureLambda.addToRolePolicy(new PolicyStatement({ actions: ['iam:PassRole'], resources: [schedulerRole.roleArn] }));
 
 // ai-assist: read/tag/delete listing photos, Rekognition moderation, Bedrock Converse (Nova Lite via APAC profile).
 const aiLambda = backend.aiAssist.resources.lambda;

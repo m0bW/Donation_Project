@@ -47,6 +47,19 @@ import {
   reserveListingLambda,
   updateVolunteerProfileLambda,
 } from './phase45';
+import {
+  bookSessionLambda,
+  cancelBookingLambda,
+  confirmBookingLambda,
+  createSessionLambda,
+  getPooledRouteLambda,
+  issueCertificateLambda,
+  listSessionBookingsLambda,
+  listSessionsLambda,
+  listVolunteerApprovalsLambda,
+  requestVolunteerApprovalLambda,
+  reviewVolunteerApprovalLambda,
+} from './phase9';
 
 const cognito = new CognitoIdentityProviderClient({});
 const s3 = new S3Client({});
@@ -654,6 +667,28 @@ export const handler = async (event: ResolverEvent) => {
       return acceptDeliveryRequestLambda(event, getCaller(event));
     case 'listDeliveryFeed':
       return listDeliveryFeedLambda(event, getCaller(event));
+    case 'createSession':
+      return createSessionLambda(event, getCaller(event));
+    case 'listSessions':
+      return listSessionsLambda(event, event.identity ? getCaller(event) : null);
+    case 'requestVolunteerApproval':
+      return requestVolunteerApprovalLambda(event, getCaller(event));
+    case 'reviewVolunteerApproval':
+      return reviewVolunteerApprovalLambda(event, getCaller(event));
+    case 'bookSession':
+      return bookSessionLambda(event, getCaller(event));
+    case 'cancelBooking':
+      return cancelBookingLambda(event, getCaller(event));
+    case 'confirmBooking':
+      return confirmBookingLambda(event, getCaller(event));
+    case 'issueCertificate':
+      return issueCertificateLambda(getCaller(event));
+    case 'getPooledRoute':
+      return getPooledRouteLambda(getCaller(event));
+    case 'listVolunteerApprovals':
+      return listVolunteerApprovalsLambda(getCaller(event));
+    case 'listSessionBookings':
+      return listSessionBookingsLambda(event, getCaller(event));
     case 'getRequestDetail':
       return getRequestDetailLambda(event, getCaller(event));
     case 'getRequestCodes':

@@ -121,7 +121,7 @@ function AccountButton() {
         <span className="type-heading flex h-8 w-8 items-center justify-center rounded-full bg-haldi-500 text-[15px] text-ink-950">
           {user.name.charAt(0)}
         </span>
-        <span className="hidden max-w-[11rem] truncate text-[15px] font-medium text-white xl:block">{user.name}</span>
+        <span className="hidden max-w-[10rem] truncate text-[15px] font-medium text-white 2xl:block">{user.name}</span>
       </Link>
       <button type="button" onClick={logout} title="Sign out" aria-label="Sign out" className="rounded-[var(--radius-control)] p-2 text-neel-100 hover:bg-white/10 hover:text-white">
         <LogOut className="h-4 w-4" />
@@ -165,7 +165,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
             <div className="ml-auto flex items-center gap-3">
               {RUNTIME_MODE === 'local' && (
-                <div className="hidden w-48 lg:block xl:w-64">
+                <div className="hidden w-40 lg:block xl:w-52">
                   <PersonaSelect />
                 </div>
               )}

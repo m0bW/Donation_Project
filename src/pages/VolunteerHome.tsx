@@ -9,6 +9,7 @@ import {
 } from '../../shared/constants';
 import type { DeliveryFeedItem } from '../../shared/requests';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
+import { CertificatePanel, PooledRouteSection, SessionsSection } from '../components/VolunteerPhase9';
 import { slotLabel } from '../components/cards';
 import {
   Badge,
@@ -272,9 +273,11 @@ export function VolunteerHome() {
             />
           )}
           {user && <ActiveRequestsSection title="Your deliveries" />}
+          {isVolunteer && <CertificatePanel />}
         </aside>
 
         <div className="min-w-0 space-y-12">
+          {isVolunteer && <PooledRouteSection />}
           {isVolunteer && (
             <Section
               title="Pickups near you"
@@ -306,6 +309,8 @@ export function VolunteerHome() {
               )}
             </Section>
           )}
+
+          {isVolunteer && <SessionsSection onHoursChanged={() => void refreshMe()} />}
 
           <Section title="Volunteers in Hyderabad">
             {!user ? (

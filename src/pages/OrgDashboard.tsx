@@ -10,6 +10,7 @@ import {
 import { createNeedSchema } from '../../shared/schemas';
 import type { Need, NeedItem, Organisation } from '../../shared/types';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
+import { OrgSessionsSection, VolunteerRequestsPanel } from '../components/OrgPhase9';
 import {
   Badge,
   Button,
@@ -495,8 +496,14 @@ export function OrgDashboard() {
         </Panel>
       </div>
 
-      <div className="mt-8">
-        <ActiveRequestsSection title="Incoming & active handoffs" />
+      <div className="mt-12 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0">
+          <OrgSessionsSection org={org} />
+        </div>
+        <aside className="space-y-8">
+          <ActiveRequestsSection title="Items on their way" />
+          <VolunteerRequestsPanel org={org} />
+        </aside>
       </div>
 
       <p className="mt-6 flex items-center gap-2 text-xs text-ink-500">

@@ -18,8 +18,8 @@ AWS resource creation is gated behind explicit user approval and an **AWS Budget
 | **Phase 6 (Flow 6)** | Chain of Custody | SHA-256 hashed pickup/delivery codes, 5-attempt limit, volunteer + self-delivery flows, status timeline, NeedItem & hours updates | ✅ Done (merged & integrated) |
 | **Phase 7 (Flow 7)** | Real-Time Chat & Address Privacy | Participant-only chat (AppSync sub / local SSE), donor exact address hidden until volunteer acceptance, cross-user authz tests | ✅ Done (merged & integrated) |
 | **Phase 8 (Flow 8)** | Impact Page | Live impact dashboard: items delivered, needs completed, volunteer hours, category/locality breakdown | ✅ Done (merged & integrated) |
-| **Phase 9 (SHOULD)** | Pooled Routes, Sessions, Timeouts, PDF QR Certs | Location v2 `geo-routes` + MapLibre map, volunteer sessions + org approval + hour confirmation, EventBridge Scheduler timeout reassignment, PDF QR certificate + `/verify/:id` | Next |
-| **Phase 10 (STRETCH + AWS Deploy)** | Voice, Urgent Alerts, Full AWS Deploy & Demo | Transcribe (`te-IN`, `hi-IN`, `en-IN`), SES urgent alerts, `ampx sandbox`/Amplify Hosting deploy in `ap-south-1`, `README.md` teardown & 3-min demo script | Planned |
+| **Phase 9 (SHOULD)** | Pooled Routes, Sessions, Timeouts, PDF QR Certs | Location v2 `geo-routes` + MapLibre map, volunteer sessions + org approval + hour confirmation, EventBridge Scheduler timeout reassignment, PDF QR certificate + `/verify/:id` | ✅ Done (local + Lambda code; AWS not yet deployed) |
+| **Phase 10 (STRETCH + AWS Deploy)** | Voice, Urgent Alerts, Full AWS Deploy & Demo | Transcribe (`te-IN`, `hi-IN`, `en-IN`), SES urgent alerts, `ampx sandbox`/Amplify Hosting deploy in `ap-south-1`, `README.md` teardown & 3-min demo script | Next: see docs/DEPLOYMENT.md |
 
 ---
 

@@ -212,3 +212,32 @@ export const reserveListingSchema = z.object({
   meetingPlace: z.string().trim().max(160).optional(),
   meetingTime: z.string().trim().max(80).optional(),
 });
+
+// --- Flow 9: sessions, approvals, bookings ---
+export const createSessionSchema = z.object({
+  orgId: z.string().min(1),
+  title: z
+    .string()
+    .trim()
+    .min(4, 'Give the session a short title.')
+    .max(120)
+    .refine((t) => !containsProhibitedContent(t), { message: 'Sessions cannot involve money, food or medicines.' })
+    .refine(noGovernmentId, { message: NO_ID_MESSAGE }),
+  description: z.string().trim().max(400).optional(),
+  skills: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
+  startsAt: z
+    .string()
+    .datetime({ offset: true, message: 'Pick a valid start date and time.' })
+    .refine((d) => new Date(d).getTime() > Date.now(), { message: 'Sessions must start in the future.' }),
+  hours: z.number().min(0.5, 'At least half an hour.').max(12, 'At most 12 hours.'),
+  seats: z.number().int().min(1).max(100),
+});
+
+export const reviewVolunteerApprovalSchema = z.object({
+  status: z.enum(['approved', 'rejected']),
+});
+
+export const confirmBookingSchema = z.object({
+  attended: z.boolean(),
+  hours: z.number().min(0).max(12).optional(),
+});

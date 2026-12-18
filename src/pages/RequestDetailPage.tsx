@@ -161,6 +161,14 @@ export function RequestDetailPage() {
         description={`${request.listingQuantity} items for ${request.orgName}, ${request.orgArea}. You are the ${request.viewerRole === 'organisation' ? 'receiving home' : request.viewerRole}.`}
       />
 
+      {request.pickupDeadline && (
+        <Notice tone="warning" className="mb-6">
+          {request.viewerRole === 'volunteer'
+            ? `Confirm the pickup by ${new Date(request.pickupDeadline).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. After that it goes back to the feed for another volunteer.`
+            : `The volunteer has until ${new Date(request.pickupDeadline).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })} to collect it; otherwise it is offered to other volunteers automatically.`}
+        </Notice>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
         <div className="space-y-6">
           {/* Conditional Address Privacy Panel */}
