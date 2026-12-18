@@ -36,6 +36,7 @@ interface FormState {
   title: string;
   description: string;
   pickupSlot: string;
+  deliveryPreference: 'volunteer' | 'donor';
   addressPrivate: string;
 }
 
@@ -46,6 +47,7 @@ const EMPTY_FORM: FormState = {
   title: '',
   description: '',
   pickupSlot: 'sat_am',
+  deliveryPreference: 'volunteer',
   addressPrivate: '',
 };
 
@@ -192,6 +194,7 @@ export function NewListingPage() {
         ...check.data,
         photoKeys: photoKey ? [photoKey] : [],
         pickupSlot: form.pickupSlot,
+        deliveryPreference: form.deliveryPreference,
         addressPrivate: form.addressPrivate || undefined,
         aiAssisted,
       });
@@ -386,6 +389,36 @@ export function NewListingPage() {
                       maxLength={500}
                     />
                   </Field>
+
+                  <fieldset>
+                    <legend className="type-compact mb-2 text-[15px] text-ink-800">How will it reach the home?</legend>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {(
+                        [
+                          ['volunteer', 'Send a volunteer', 'An 18+ volunteer collects it from you.'],
+                          ['donor', "I'll drop it off", 'You take it to the home yourself.'],
+                        ] as const
+                      ).map(([value, label, body]) => (
+                        <label
+                          key={value}
+                          className={`flex cursor-pointer gap-3 rounded-[var(--radius-control)] border p-3.5 ${form.deliveryPreference === value ? 'border-neel-600 bg-neel-50' : 'border-wash-300 bg-white hover:border-neel-300'}`}
+                        >
+                          <input
+                            type="radio"
+                            name="delivery"
+                            value={value}
+                            checked={form.deliveryPreference === value}
+                            onChange={() => set('deliveryPreference', value)}
+                            className="mt-1 h-4 w-4 accent-neel-600"
+                          />
+                          <span>
+                            <span className="block font-semibold">{label}</span>
+                            <span className="text-sm text-ink-500">{body}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Pickup time that suits you" htmlFor="slot">

@@ -106,6 +106,7 @@ const schema = a
         description: a.string().required(),
         area: a.string().required(),
         pickupSlot: a.string(),
+        deliveryPreference: a.enum(['donor', 'volunteer']),
         status: a.enum(['draft', 'available', 'reserved', 'donated', 'removed']),
         aiAssisted: a.boolean(),
         isDemo: a.boolean(),
@@ -141,6 +142,9 @@ const schema = a
         deliveryCodeHash: a.string(),
         codeSalt: a.string(),
         attempts: a.integer().required(),
+        timeline: a.json(),
+        pickupDeadline: a.string(),
+        timeoutScheduleName: a.string(),
       })
       .authorization((allow) => [allow.groups(['admin'])]),
 
@@ -260,6 +264,7 @@ const schema = a
       .mutation()
       .arguments({
         photoKeys: a.string().array(),
+        deliveryPreference: a.string(),
         category: a.string().required(),
         condition: a.string().required(),
         quantity: a.integer().required(),
@@ -291,6 +296,117 @@ const schema = a
       .query()
       .arguments({ id: a.id().required() })
       .returns(a.ref('CertificateVerification'))
+      .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    // --- Flows 6 & 7: Chain of custody, participant-only chat & address reveal ---
+    listMyRequests: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    getRequestDetail: a
+      .query()
+      .arguments({ requestId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    getRequestCodes: a
+      .query()
+      .arguments({ requestId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    verifyPickupCode: a
+      .mutation()
+      .arguments({ requestId: a.id().required(), code: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    verifyDeliveryCode: a
+      .mutation()
+      .arguments({ requestId: a.id().required(), code: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    listRequestMessages: a
+      .query()
+      .arguments({ requestId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    sendRequestMessage: a
+      .mutation()
+      .arguments({ requestId: a.id().required(), text: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    // --- Flows 4 & 5: matching, enrolment, atomic reservation and claims ---------------
+    updateVolunteerProfile: a
+      .mutation()
+      .arguments({
+        area: a.string().required(),
+        helpTypes: a.string().array().required(),
+        freeSlots: a.string().array().required(),
+        skills: a.string().array(),
+        adultConfirmed18Plus: a.boolean().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    reserveListing: a
+      .mutation()
+      .arguments({
+        listingId: a.id().required(),
+        needItemId: a.id().required(),
+        delivery: a.string(),
+        meetingPlace: a.string(),
+        meetingTime: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    acceptDeliveryRequest: a
+      .mutation()
+      .arguments({ requestId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    listDeliveryFeed: a
+      .query()
+      .arguments({ showAll: a.boolean() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    matchListingsForNeedItem: a
+      .query()
+      .arguments({ needItemId: a.id().required(), radiusKm: a.float(), mode: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(aiAssist)),
+
+    matchNeedsForListing: a
+      .query()
+      .arguments({ listingId: a.id().required(), radiusKm: a.float(), mode: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(aiAssist)),
+
+    getImpactSummary: a
+      .query()
+      .arguments({ includeDemo: a.boolean() })
+      .returns(a.json())
       .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
       .handler(a.handler.function(secureApi)),
   })

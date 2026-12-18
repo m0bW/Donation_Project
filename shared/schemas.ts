@@ -154,6 +154,7 @@ export const listingDraftSchema = z.object({
 export const createListingSchema = listingDraftSchema.extend({
   photoKeys: z.array(z.string().min(1)).max(4).default([]),
   pickupSlot: z.string().trim().max(40).optional(),
+  deliveryPreference: z.enum(['donor', 'volunteer']).default('volunteer'),
   addressPrivate: z.string().trim().max(200).refine(noGovernmentId, { message: NO_ID_MESSAGE }).optional(),
   aiAssisted: z.boolean().optional(),
 });
@@ -175,4 +176,39 @@ export const photoUploadSchema = z.object({
   fileName: z.string().trim().min(1).max(160),
   mimeType: z.string().min(1),
   dataBase64: z.string().min(1),
+});
+
+export const verifyCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit numeric code.'),
+});
+
+export const sendMessageSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, 'Write a message before sending.')
+    .max(500, 'Keep messages under 500 characters.')
+    .refine(noGovernmentId, { message: NO_ID_MESSAGE }),
+});
+
+export const volunteerProfileSchema = z.object({
+  area: areaSchema,
+  helpTypes: z.array(z.enum(VOLUNTEER_HELP_TYPES)).min(1, 'Select at least one volunteer help type.'),
+  freeSlots: z.array(z.string().trim().min(1)).min(1, 'Select at least one free time slot.'),
+  skills: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+  adultConfirmed18Plus: z.literal(true, {
+    errorMap: () => ({ message: 'Volunteers must confirm they are 18 years or older.' }),
+  }),
+});
+
+export const reserveListingSchema = z.object({
+  listingId: z.string().min(1, 'Listing ID is required.'),
+  needItemId: z.string().min(1, 'Need item ID is required.'),
+  /** Only used when the donor did not choose; the donor's listing preference always wins. */
+  delivery: z.enum(['donor', 'volunteer']).optional(),
+  meetingPlace: z.string().trim().max(160).optional(),
+  meetingTime: z.string().trim().max(80).optional(),
 });

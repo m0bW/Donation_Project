@@ -19,6 +19,7 @@ import {
   NEED_KIT_SYSTEM_PROMPT,
   buildListingUserPrompt,
   buildNeedKitUserPrompt,
+  extractJsonObject,
   listingAiDraftSchema,
   needKitProposalSchema,
   parseStrictAiJson,
@@ -95,6 +96,18 @@ export async function extractListingWithBedrock(
     AI_TIMEOUT_MS,
   );
   return parseStrictAiJson(text, listingAiDraftSchema);
+}
+
+/**
+ * Bedrock Converse for Flow 4 ranking: returns the parsed JSON object; the caller validates it with
+ * matchRankingResponseSchema and falls back to distance order on any failure.
+ */
+export async function rankMatchesWithBedrock(prompt: string): Promise<unknown> {
+  const text = await withTimeout(
+    converseText('You rank donation matches. Reply with ONLY the JSON object requested, no prose.', [{ text: prompt }]),
+    AI_TIMEOUT_MS,
+  );
+  return extractJsonObject(text);
 }
 
 /** Bedrock Converse: one sentence -> strict need-kit JSON. */

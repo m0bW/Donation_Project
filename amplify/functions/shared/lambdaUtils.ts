@@ -64,3 +64,19 @@ export function unwrap<T>(res: { data: T; errors?: { message: string }[] }, what
 export const MODERATION_TAG_KEY = 'sevasetu-moderation';
 export const MODERATION_TAG_PASSED = 'passed';
 export const LISTING_PHOTO_KEY = /^listings\/[^/]+\/[^/]+\.(jpe?g|png|webp)$/i;
+
+/** Read every page of a data-client list query. */
+export async function listAll<T>(
+  fetchPage: (nextToken?: string | null) => Promise<{ data: T[]; nextToken?: string | null; errors?: { message: string }[] }>,
+  what: string,
+): Promise<T[]> {
+  const all: T[] = [];
+  let nextToken: string | null | undefined;
+  do {
+    const res = await fetchPage(nextToken);
+    if (res.errors?.length) throw new Error(`${what} failed: ${res.errors[0].message}`);
+    all.push(...res.data);
+    nextToken = res.nextToken;
+  } while (nextToken);
+  return all;
+}

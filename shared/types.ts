@@ -79,6 +79,7 @@ export interface NeedItem {
   category: AllowedCategory;
   title: string;
   quantityWanted: number;
+  /** Cumulative: everything promised so far, INCLUDING what has already been received. */
   quantityPledged: number;
   quantityReceived: number;
 }
@@ -94,6 +95,8 @@ export interface Listing {
   description: string;
   area: string;
   pickupSlot?: string;
+  /** Donor's choice: drop it off themselves, or have an 18+ volunteer collect it. */
+  deliveryPreference?: DeliveryMode;
   addressPrivate?: string;
   lat?: number;
   lng?: number;
@@ -178,4 +181,49 @@ export interface Message {
   senderRole: 'donor' | 'volunteer' | 'organisation';
   text: string;
   createdAt: string;
+}
+
+export type RequestParticipantRole = 'donor' | 'volunteer' | 'organisation';
+
+export interface RequestDetailView {
+  id: string;
+  listingId: string;
+  needItemId: string;
+  orgId: string;
+  donorId: string;
+  volunteerId?: string;
+  delivery: DeliveryMode;
+  status: RequestStatus;
+  meetingPlace?: string;
+  meetingTime?: string;
+  attempts: number;
+  attemptsRemaining: number;
+  locked: boolean;
+  timeline: TimelineEvent[];
+  createdAt: string;
+  viewerRole: RequestParticipantRole;
+  listingTitle: string;
+  listingCategory: AllowedCategory;
+  listingQuantity: number;
+  listingArea: string;
+  listingPhotoUrls: string[];
+  orgName: string;
+  orgArea: string;
+  orgAddress: string;
+  needTitle: string;
+  needItemTitle: string;
+  needItem: NeedItem;
+  donorName: string;
+  volunteerName?: string;
+  /** Revealed strictly to the donor or to the assigned volunteer while status is accepted or picked_up. */
+  donorAddressPrivate?: string;
+  donorLat?: number;
+  donorLng?: number;
+}
+
+export interface CustodyCodesResponse {
+  pickupCode?: string;
+  deliveryCode?: string;
+  locked: boolean;
+  attemptsRemaining: number;
 }

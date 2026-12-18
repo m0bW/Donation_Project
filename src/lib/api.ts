@@ -1,7 +1,25 @@
 import type { ListingAiDraft, NeedKitProposal } from '../../shared/ai';
 import type { AllowedCategory, ItemCondition, SelfAssignableRole, VolunteerHelpType } from '../../shared/constants';
+import type { ImpactSummary } from '../../shared/impact';
 import type { ModerationReason } from '../../shared/safety';
-import type { Need, NeedItem, Organisation, PublicListing, User, VolunteerProfile } from '../../shared/types';
+import type {
+  CustodyCodesResponse,
+  Message,
+  Need,
+  NeedItem,
+  Organisation,
+  PublicListing,
+  RequestDetailView,
+  User,
+  VolunteerProfile,
+} from '../../shared/types';
+import type {
+  MatchOrganisationSummary,
+  MatchSource,
+  RankedListingMatch,
+  RankedNeedMatch,
+} from '../../shared/matching';
+import type { DeliveryFeedItem, MyRequestDetail, SafeRequestView } from '../../shared/requests';
 
 const TOKEN_STORAGE_KEY = 'sevasetu_local_token';
 
@@ -84,6 +102,7 @@ export interface ListingInput {
   title: string;
   description: string;
   pickupSlot?: string;
+  deliveryPreference?: 'volunteer' | 'donor';
   addressPrivate?: string;
   aiAssisted?: boolean;
 }
@@ -96,6 +115,42 @@ export function fileToDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('Could not read the file. Choose it again.'));
     reader.readAsDataURL(file);
   });
+}
+
+export interface NeedItemMatchesResponse {
+  needItem: NeedItem;
+  need: Need;
+  organisation: MatchOrganisationSummary;
+  remainingNeeded: number;
+  radiusKm: number;
+  candidateCount: number;
+  maxCandidates: number;
+  source: MatchSource;
+  fallbackReason?: string;
+  matches: RankedListingMatch[];
+}
+
+export interface ListingMatchesResponse {
+  listing: PublicListing;
+  radiusKm: number;
+  candidateCount: number;
+  maxCandidates: number;
+  source: MatchSource;
+  fallbackReason?: string;
+  matches: RankedNeedMatch[];
+}
+
+export interface DeliveryFeedResponse {
+  eligibleForDelivery: boolean;
+  volunteerArea: string;
+  freeSlots: string[];
+  items: DeliveryFeedItem[];
+}
+
+export interface ReserveListingResponse {
+  request: SafeRequestView;
+  listing: PublicListing;
+  needItem: NeedItem;
 }
 
 export const api = {
@@ -199,4 +254,98 @@ export const api = {
     apiRequest<{ needItem: NeedItem }>(`/api/need-items/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
   listVolunteers: () => apiRequest<{ volunteers: VolunteerPublicSummary[] }>('/api/volunteers'),
+
+  // Flows 6 & 7: Chain of custody, participant chat & conditional address reveal
+  listRequests: () => apiRequest<{ requests: RequestDetailView[] }>('/api/requests'),
+
+  getRequest: (id: string) => apiRequest<{ request: RequestDetailView }>(`/api/requests/${id}`),
+
+  getRequestCodes: (id: string) => apiRequest<CustodyCodesResponse>(`/api/requests/${id}/codes`),
+
+  verifyPickupCode: (id: string, code: string) =>
+    apiRequest<{ request: RequestDetailView }>(`/api/requests/${id}/verify-pickup`, {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+
+  verifyDeliveryCode: (id: string, code: string) =>
+    apiRequest<{ request: RequestDetailView }>(`/api/requests/${id}/verify-delivery`, {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+
+  listMessages: (id: string) => apiRequest<{ messages: Message[] }>(`/api/requests/${id}/messages`),
+
+  sendMessage: (id: string, text: string) =>
+    apiRequest<{ message: Message }>(`/api/requests/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+
+  getStreamToken: (id: string) =>
+    apiRequest<{ streamToken: string }>(`/api/requests/${id}/stream-token`, { method: 'POST' }),
+
+
+  // Flow 8
+  getImpact: (includeDemo = true) =>
+    apiRequest<ImpactSummary>(`/api/impact?includeDemo=${includeDemo ? 'true' : 'false'}`),
+
+  matchListingsForNeedItem: (needItemId: string, opts?: { radiusKm?: number; mode?: 'ai' | 'fallback' }) => {
+    const params = new URLSearchParams();
+    if (opts?.radiusKm !== undefined) params.set('radiusKm', String(opts.radiusKm));
+    if (opts?.mode === 'fallback') params.set('mode', 'fallback');
+    const qs = params.toString();
+    return apiRequest<NeedItemMatchesResponse>(
+      `/api/matches/need-item/${encodeURIComponent(needItemId)}${qs ? `?${qs}` : ''}`,
+    );
+  },
+
+  matchNeedsForListing: (listingId: string, opts?: { radiusKm?: number; mode?: 'ai' | 'fallback' }) => {
+    const params = new URLSearchParams();
+    if (opts?.radiusKm !== undefined) params.set('radiusKm', String(opts.radiusKm));
+    if (opts?.mode === 'fallback') params.set('mode', 'fallback');
+    const qs = params.toString();
+    return apiRequest<ListingMatchesResponse>(
+      `/api/matches/listing/${encodeURIComponent(listingId)}${qs ? `?${qs}` : ''}`,
+    );
+  },
+
+  updateVolunteerProfile: (payload: {
+    area: string;
+    helpTypes: VolunteerHelpType[];
+    freeSlots: string[];
+    skills: string[];
+    adultConfirmed18Plus: true;
+  }) =>
+    apiRequest<{ user: User; volunteerProfile: VolunteerProfile }>('/api/volunteers/me', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  reserveListing: (payload: {
+    listingId: string;
+    needItemId: string;
+    delivery: 'donor' | 'volunteer';
+    meetingPlace?: string;
+    meetingTime?: string;
+  }) =>
+    apiRequest<ReserveListingResponse>('/api/requests/reserve', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getDeliveryFeed: (opts?: { showAll?: boolean; radiusKm?: number }) => {
+    const params = new URLSearchParams();
+    if (opts?.showAll) params.set('showAll', 'true');
+    if (opts?.radiusKm !== undefined) params.set('radiusKm', String(opts.radiusKm));
+    const qs = params.toString();
+    return apiRequest<DeliveryFeedResponse>(`/api/requests/delivery-feed${qs ? `?${qs}` : ''}`);
+  },
+
+  acceptDeliveryRequest: (requestId: string) =>
+    apiRequest<MyRequestDetail>(`/api/requests/${encodeURIComponent(requestId)}/accept`, {
+      method: 'POST',
+    }),
+
+  getMyRequests: () => apiRequest<{ requests: MyRequestDetail[] }>('/api/requests/mine'),
 };

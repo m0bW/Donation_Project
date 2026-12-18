@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Camera } from 'lucide-react';
 import type { Need, NeedItem, Organisation, PublicListing } from '../../shared/types';
+import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
 import { ListingCard, NeedCard } from '../components/cards';
 import { ButtonLink, EmptyState, Notice, Panel, Section, SetuBar, Spinner, TextLink, UrgencyBadge } from '../components/ui';
 import { api } from '../lib/api';
@@ -163,6 +164,8 @@ export function DonorHome() {
       </div>
 
       <aside className="space-y-10 lg:sticky lg:top-28 lg:self-start">
+        {user && <ActiveRequestsSection />}
+
         {isDonor && (
           <Panel tone="quiet" title="Your listings" actions={mine.length > 0 ? <TextLink to="/donor/new">Add</TextLink> : undefined}>
             {mine.length === 0 ? (
@@ -174,6 +177,11 @@ export function DonorHome() {
                 {mine.slice(0, 5).map((l) => (
                   <ListingCard key={l.id} listing={l} showStatus row />
                 ))}
+                {mine.some((l) => l.status === 'available') && (
+                  <TextLink to={`/matches?listing=${mine.find((l) => l.status === 'available')!.id}`} className="inline-block pt-2 text-[15px]">
+                    Which homes need these?
+                  </TextLink>
+                )}
               </div>
             )}
           </Panel>
