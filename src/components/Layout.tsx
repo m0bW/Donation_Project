@@ -6,6 +6,7 @@ import {
   LogOut,
   PackageOpen,
   ShieldCheck,
+  Sparkles,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const navItems = [
     { to: '/donor', label: 'Donate', icon: PackageOpen, show: true },
+    { to: '/matches', label: 'Matches', icon: Sparkles, show: true },
     { to: '/volunteer', label: 'Volunteer', icon: HandHeart, show: true },
     { to: '/org', label: 'Org', icon: Building2, show: true },
     { to: '/admin', label: 'Admin', icon: ShieldCheck, show: Boolean(user?.roles.includes('admin')) },

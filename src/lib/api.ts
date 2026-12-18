@@ -1,5 +1,11 @@
 import type { Need, NeedItem, Organisation, PublicListing, User, VolunteerProfile } from '../../shared/types';
 import type { SelfAssignableRole, VolunteerHelpType } from '../../shared/constants';
+import type {
+  MatchOrganisationSummary,
+  MatchSource,
+  RankedListingMatch,
+  RankedNeedMatch,
+} from '../../shared/matching';
 
 const TOKEN_STORAGE_KEY = 'sevasetu_local_token';
 
@@ -55,6 +61,29 @@ export interface DemoPersona {
 export interface VolunteerPublicSummary extends VolunteerProfile {
   name: string;
   area: string;
+}
+
+export interface NeedItemMatchesResponse {
+  needItem: NeedItem;
+  need: Need;
+  organisation: MatchOrganisationSummary;
+  remainingNeeded: number;
+  radiusKm: number;
+  candidateCount: number;
+  maxCandidates: number;
+  source: MatchSource;
+  fallbackReason?: string;
+  matches: RankedListingMatch[];
+}
+
+export interface ListingMatchesResponse {
+  listing: PublicListing;
+  radiusKm: number;
+  candidateCount: number;
+  maxCandidates: number;
+  source: MatchSource;
+  fallbackReason?: string;
+  matches: RankedNeedMatch[];
 }
 
 export const api = {
@@ -129,4 +158,24 @@ export const api = {
   listListings: () => apiRequest<{ listings: PublicListing[] }>('/api/listings'),
 
   listVolunteers: () => apiRequest<{ volunteers: VolunteerPublicSummary[] }>('/api/volunteers'),
+
+  matchListingsForNeedItem: (needItemId: string, opts?: { radiusKm?: number; mode?: 'ai' | 'fallback' }) => {
+    const params = new URLSearchParams();
+    if (opts?.radiusKm !== undefined) params.set('radiusKm', String(opts.radiusKm));
+    if (opts?.mode === 'fallback') params.set('mode', 'fallback');
+    const qs = params.toString();
+    return apiRequest<NeedItemMatchesResponse>(
+      `/api/matches/need-item/${encodeURIComponent(needItemId)}${qs ? `?${qs}` : ''}`,
+    );
+  },
+
+  matchNeedsForListing: (listingId: string, opts?: { radiusKm?: number; mode?: 'ai' | 'fallback' }) => {
+    const params = new URLSearchParams();
+    if (opts?.radiusKm !== undefined) params.set('radiusKm', String(opts.radiusKm));
+    if (opts?.mode === 'fallback') params.set('mode', 'fallback');
+    const qs = params.toString();
+    return apiRequest<ListingMatchesResponse>(
+      `/api/matches/listing/${encodeURIComponent(listingId)}${qs ? `?${qs}` : ''}`,
+    );
+  },
 };
