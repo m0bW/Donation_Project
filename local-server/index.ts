@@ -14,7 +14,18 @@ const useAws = process.env.LOCAL_USE_AWS_AI === 'true';
 const ai = useAws ? await createAwsProvider() : createSimulatorProvider();
 const useAwsRoutes = process.env.LOCAL_USE_AWS_ROUTES === 'true';
 const routeRefiner = useAwsRoutes ? (await import('../shared/server/awsRoutes')).refineRouteWithAmazonLocation : undefined;
-const app = createLocalApp(store, { ai, matchRanker: useAws ? createBedrockMatchRanker() : undefined, routeRefiner });
+// Live tracking on AWS: Amazon Location tracker for positions and route replay, Places for address pins.
+// Arrival times use Amazon Location Routes whenever LOCAL_USE_AWS_ROUTES is on.
+const useAwsTracking = process.env.LOCAL_USE_AWS_TRACKING === 'true';
+const awsTracking = useAwsTracking || useAwsRoutes ? await import('../shared/server/awsTracking') : undefined;
+const app = createLocalApp(store, {
+  ai,
+  matchRanker: useAws ? createBedrockMatchRanker() : undefined,
+  routeRefiner,
+  etaProvider: useAwsRoutes ? awsTracking?.awsEtaMinutes : undefined,
+  tracker: useAwsTracking ? awsTracking?.createAwsTracker() : undefined,
+  geocoder: useAwsTracking ? awsTracking?.awsGeocode : undefined,
+});
 startPickupTimeoutSweeper(store);
 
 // Single-server hosting (EC2 or Lightsail): after `npm run build`, serve the website from the same
@@ -28,8 +39,8 @@ if (process.env.SERVE_WEB === 'true' && existsSync(dist)) {
 app.listen(port, () => {
   const state = store.getState();
   console.log(
-    `[SevaSetu Local API] listening on http://localhost:${port} ` +
-      `(ai=${ai.name}, orgs=${state.organisations.length}, needs=${state.needs.length}, ` +
+    `[Cape of Care API] listening on http://localhost:${port} ` +
+      `(ai=${ai.name}, tracking=${useAwsTracking ? 'amazon-location' : 'local'}, orgs=${state.organisations.length}, needs=${state.needs.length}, ` +
       `listings=${state.listings.length}, volunteers=${state.volunteerProfiles.length})`,
   );
 });

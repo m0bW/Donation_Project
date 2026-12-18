@@ -27,6 +27,8 @@ export interface User {
   suspended?: boolean;
   /** Set when the person enters the 6-digit code sent to their email. */
   emailVerifiedAt?: string;
+  /** Exact pickup spot, confirmed on a map. Private: used only for trips. */
+  pin?: GeoPin;
 }
 
 export type PublicUserView = Omit<User, 'addressPrivate' | 'lat' | 'lng'>;
@@ -64,6 +66,8 @@ export interface Organisation {
   /** Private media key of the uploaded registration certificate (admin and owner only). */
   certificateKey?: string;
   verification?: OrgVerification;
+  /** Exact drop-off spot (the gate), confirmed on a map. Private: used only for trips. */
+  pin?: GeoPin;
   isDemo?: boolean;
   createdAt: string;
 }
@@ -89,6 +93,8 @@ export interface TrustSummary {
   /** Volunteer hours confirmed by homes (sessions and deliveries). */
   confirmedHours: number;
   activePickups: number;
+  /** Trip warnings no admin has resolved yet. Three pause new claims. */
+  openTripFlags: number;
 }
 
 export interface EmailVerification {
@@ -198,8 +204,119 @@ export interface Request {
   timeoutScheduleName?: string;
   /** Flow 9: an accepted pickup must be confirmed before this time or it returns to the feed. */
   pickupDeadline?: string;
+  /** Live tracking: present once a volunteer has claimed the pickup. */
+  trip?: Trip;
+  /** Earlier trips on this request (a volunteer handed it back or timed out). Kept for accountability. */
+  pastTrips?: Trip[];
   timeline: TimelineEvent[];
   createdAt: string;
+}
+
+// --- Live delivery tracking --------------------------------------------------------------------
+
+export interface GeoPin {
+  lat: number;
+  lng: number;
+  source: 'geocode' | 'manual';
+  confirmedAt: string;
+}
+
+/**
+ * Where a volunteer delivery is, as donors and homes see it:
+ * to_pickup → at_pickup → (pickup code) → to_home → arriving → (delivery code) → delivered.
+ * `ended` means cancelled, handed back or timed out.
+ */
+export type TripPhase = 'to_pickup' | 'at_pickup' | 'to_home' | 'arriving' | 'delivered' | 'ended';
+
+export interface TripPoint {
+  lat: number;
+  lng: number;
+  /** Metres, as reported by the phone. */
+  accuracy?: number;
+  at: string;
+}
+
+export type TripFlagKind = 'signal_lost' | 'stopped' | 'off_route' | 'impossible_jump' | 'handoff_far';
+
+export interface TripFlag {
+  id: string;
+  kind: TripFlagKind;
+  at: string;
+  detail: string;
+  /** signal_lost first reminds the volunteer, then tells the home and admins. */
+  escalated?: boolean;
+  /** Location came back after an escalated gap; still waits for an admin. */
+  recoveredAt?: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
+  resolution?: string;
+}
+
+/** Proof of one handoff: the volunteer's photo of the item and where the code was entered. */
+export interface HandoffRecord {
+  photoKey?: string;
+  photoAt?: string;
+  /** Metres between the phone and the confirmed spot when the code was entered. */
+  distanceM?: number;
+  /** True when within range of a confirmed pin; false when far; undefined when no pin or no position. */
+  verified?: boolean;
+  at?: string;
+}
+
+export interface Trip {
+  volunteerId: string;
+  phase: TripPhase;
+  consentAt: string;
+  startedAt: string;
+  endedAt?: string;
+  lastPoint?: TripPoint;
+  etaMinutes?: number;
+  etaAt?: string;
+  etaSource?: 'amazon-location' | 'estimate';
+  distanceTravelledKm: number;
+  flags: TripFlag[];
+  pickup?: HandoffRecord;
+  delivery?: HandoffRecord;
+  /** Watchdog state: where the volunteer has been standing still since. */
+  stillSince?: TripPoint;
+  /** Watchdog state: the closest the volunteer has come to the home, and when. */
+  closestToHomeM?: number;
+  closestToHomeAt?: string;
+}
+
+/** One raw position report. Kept 30 days for audit, then deleted; only the trip summary stays. */
+export interface LocationPoint {
+  requestId: string;
+  volunteerId: string;
+  lat: number;
+  lng: number;
+  accuracy?: number;
+  speed?: number;
+  heading?: number;
+  recordedAt: string;
+  receivedAt: string;
+}
+
+/** What one viewer may see of a trip (filtered by role and phase through Cedar). */
+export interface TripView {
+  phase: TripPhase;
+  startedAt: string;
+  endedAt?: string;
+  etaMinutes?: number;
+  etaAt?: string;
+  etaSource?: Trip['etaSource'];
+  distanceTravelledKm: number;
+  /** Only when this viewer may see the live position. */
+  position?: TripPoint;
+  /** When the last position arrived, even if the position itself is hidden. */
+  lastSeenAt?: string;
+  pickupTarget?: { lat: number; lng: number; confirmed: boolean };
+  dropTarget?: { lat: number; lng: number; confirmed: boolean };
+  pickup?: HandoffRecord & { photoUrl?: string };
+  delivery?: HandoffRecord & { photoUrl?: string };
+  /** Home staff, admins and the volunteer see flags; donors don't. */
+  flags?: TripFlag[];
+  canSeePosition: boolean;
 }
 
 export interface Session {
@@ -283,6 +400,7 @@ export interface RequestDetailView {
   donorAddressPrivate?: string;
   donorLat?: number;
   donorLng?: number;
+  trip?: TripView;
 }
 
 export interface CustodyCodesResponse {
@@ -310,7 +428,9 @@ export type NotificationKind =
   | 'approval_reviewed'
   | 'hours_confirmed'
   | 'report_resolved'
-  | 'org_submitted';
+  | 'org_submitted'
+  | 'trip_update'
+  | 'trip_alert';
 
 export interface AppNotification {
   id: string;

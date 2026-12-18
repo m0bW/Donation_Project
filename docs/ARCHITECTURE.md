@@ -1,4 +1,4 @@
-# SevaSetu (Donation & Volunteer Coordination Platform) — Architecture
+# Cape of Care (Donation & Volunteer Coordination Platform) — Architecture
 
 > **Region:** `ap-south-1` (Mumbai) · **Scope:** India (Hyderabad demo seed) · **Stack:** React + TypeScript + Vite + Tailwind CSS + AWS Amplify Gen 2
 
@@ -224,7 +224,7 @@ Because AWS credentials may not be configured during initial local development, 
 
 ## Trust rules (Cedar)
 
-Who may do what is written once, as Cedar policies, in `shared/policies/sevasetu.cedar` (Cedar is AWS's open-source authorization language). `shared/server/policy.ts` loads the file with `@cedar-policy/cedar-wasm`, builds the person and the home as Cedar entities, and asks `isAuthorized` before every sensitive action: listing an item, claiming a pickup, registering a home, posting a need, reserving an item, approving a volunteer and approving a home. It fails closed: if Cedar errors, the action is refused. A refusal returns the policy id (for example `id-not-checked`) and a plain-language message.
+Who may do what is written once, as Cedar policies, in `shared/policies/capeofcare.cedar` (Cedar is AWS's open-source authorization language). `shared/server/policy.ts` loads the file with `@cedar-policy/cedar-wasm`, builds the person and the home as Cedar entities, and asks `isAuthorized` before every sensitive action: listing an item, claiming a pickup, registering a home, posting a need, reserving an item, approving a volunteer and approving a home. It fails closed: if Cedar errors, the action is refused. A refusal returns the policy id (for example `id-not-checked`) and a plain-language message.
 
 | Policy | Rule |
 |---|---|
@@ -235,5 +235,18 @@ Who may do what is written once, as Cedar policies, in `shared/policies/sevasetu
 | `home-checks-incomplete` | An admin approves a home only after checking its certificate, registration number and phone |
 | `no-self-approval` | Nobody approves their own home |
 | `account-suspended` | A suspended account can do nothing |
+| `location-consent-required` | Claiming a pickup needs consent to share live location until delivery |
+| `handoff-photo-required` | Pickup and delivery codes are accepted only after a photo of the item |
+| `volunteer-under-review` | Three or more open trip warnings pause new claims until an admin reviews them |
+
+**Live trips.** A `Trip` is a Cedar resource with the volunteer, donor and home, and whether it is active and before pickup. Permit policies decide who sees what:
+
+- The volunteer always sees their own trip.
+- The donor sees the live position only before pickup.
+- The home sees it only after pickup.
+- Admins see everything and resolve warnings.
+- Everyone else is refused.
+
+The trip rules themselves are pure functions in `shared/geo.ts`, shared by the local server and the Lambdas. They cover phases, arrival time, impossible jumps, handoff distance and the lost-signal watchdog.
 
 Homes give their registration type (Child Care Institution under the JJ Act, trust, society or Section 8 company), registration number, optional NGO Darpan ID, a phone number and a certificate. The phone and certificate are visible to admins only. On AWS (Path B) the Lambdas enforce the same rules in code, and the next step is to load this file into Amazon Verified Permissions.

@@ -1,7 +1,9 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import type { TimelineEvent } from '../../../shared/types';
 import { releaseTimedOutRequest } from '../shared/atomic';
+import type { Trip } from '../../../shared/types';
+import { closeTrip, deleteStopGeofences, parseJson } from '../shared/trips';
 
 const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -21,5 +23,18 @@ export const handler = async (event: { requestId?: string; volunteerId?: string 
   });
   // Conditional: still accepted AND still held by this volunteer (a pickup in the meantime wins).
   const released = await releaseTimedOutRequest(event.requestId, event.volunteerId, timeline);
+  // Live tracking stops for that volunteer; the trip stays on record for accountability.
+  const trip = parseJson<Trip>(item.trip);
+  if (released && trip) {
+    await doc.send(
+      new UpdateCommand({
+        TableName: process.env.REQUEST_TABLE,
+        Key: { id: event.requestId },
+        UpdateExpression: 'SET trip = :t',
+        ExpressionAttributeValues: { ':t': JSON.stringify(closeTrip(trip, 'ended')) },
+      }),
+    );
+    await deleteStopGeofences(event.requestId);
+  }
   return { released };
 };

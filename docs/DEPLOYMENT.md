@@ -1,6 +1,6 @@
-# SevaSetu deployment guide (AWS, ap-south-1)
+# Cape of Care deployment guide (AWS, ap-south-1)
 
-There are two ways to put SevaSetu on AWS. They are not either-or: Path A gets a working, judgeable app online in an afternoon, and Path B is where the project goes after the hackathon.
+There are two ways to put Cape of Care on AWS. They are not either-or: Path A gets a working, judgeable app online in an afternoon, and Path B is where the project goes after the hackathon.
 
 | | Path A: one server | Path B: full serverless (Amplify Gen 2) |
 |---|---|---|
@@ -10,7 +10,7 @@ There are two ways to put SevaSetu on AWS. They are not either-or: Path A gets a
 | Data | JSON file on the instance disk (back it up) | DynamoDB |
 | Good for | Hackathon demo and video, a pilot with a few homes | Real launch |
 
-Never deploy with real people's data while `SEVASETU_DEMO_MODE=true`.
+Never deploy with real people's data while `CAPEOFCARE_DEMO_MODE=true`.
 
 ## Where things stand
 
@@ -18,7 +18,7 @@ Never deploy with real people's data while `SEVASETU_DEMO_MODE=true`.
 |---|---|
 | Frontend (React + Vite) | Built, responsive, English, Telugu and Hindi. Talks to the Express API (Path A). |
 | Express API (`local-server/`) | Complete for Flows 1 to 9, the usability features and the trust checks. 70 automated tests. Can call real Bedrock, Rekognition and Amazon Location with two flags, and serves the built site with `SERVE_WEB=true`. |
-| Trust rules | Written in Cedar (`shared/policies/sevasetu.cedar`) and enforced by the Express API with `@cedar-policy/cedar-wasm`. The Amplify Lambdas enforce the same rules in code (see "Trust on AWS" below). |
+| Trust rules | Written in Cedar (`shared/policies/capeofcare.cedar`) and enforced by the Express API with `@cedar-policy/cedar-wasm`. The Amplify Lambdas enforce the same rules in code (see "Trust on AWS" below). |
 | AWS backend (`amplify/`) | Complete for Flows 1 to 9, usability and the trust fields. Typechecks. **Never deployed.** |
 | AWS-mode client | **Missing.** Needed only for Path B. |
 | Email | Not built. Email codes and notifications are in-app only; see Path B, Stage 2b (SES). |
@@ -33,7 +33,7 @@ Never deploy with real people's data while `SEVASETU_DEMO_MODE=true`.
 
 ### A2. IAM role for the instance (10 minutes)
 
-Create a role for EC2 named `sevasetu-app` with this inline policy. The instance gets short-lived credentials from the role, so no access keys are stored on the server.
+Create a role for EC2 named `capeofcare-app` with this inline policy. The instance gets short-lived credentials from the role, so no access keys are stored on the server.
 
 ```json
 {
@@ -41,17 +41,27 @@ Create a role for EC2 named `sevasetu-app` with this inline policy. The instance
   "Statement": [
     { "Effect": "Allow", "Action": ["bedrock:InvokeModel", "bedrock:Converse"], "Resource": "*" },
     { "Effect": "Allow", "Action": ["rekognition:DetectModerationLabels", "rekognition:DetectFaces", "rekognition:DetectText"], "Resource": "*" },
-    { "Effect": "Allow", "Action": ["geo-routes:CalculateRoutes"], "Resource": "*" }
+    { "Effect": "Allow", "Action": ["geo-routes:CalculateRoutes"], "Resource": "*" },
+    { "Effect": "Allow", "Action": ["geo:BatchUpdateDevicePosition", "geo:GetDevicePositionHistory"], "Resource": "arn:aws:geo:ap-south-1:<account-id>:tracker/capeofcare-trips" },
+    { "Effect": "Allow", "Action": ["geo-places:Geocode"], "Resource": "*" }
   ]
 }
 ```
+
+**Live delivery tracking.** Create the tracker once:
+
+```bash
+aws location create-tracker --tracker-name capeofcare-trips --position-filtering DistanceBased --region ap-south-1
+```
+
+`DistanceBased` filtering drops points that moved less than 30 m, so a parked phone costs almost nothing.
 
 Narrow the Bedrock resource to the Nova Lite model and inference profile ARNs when you have them.
 
 ### A3. Launch the instance (15 minutes)
 
 - EC2, ap-south-1, **Ubuntu 24.04**, `t3.small` (2 GB RAM is needed for `npm run build`), 20 GB gp3 disk.
-- IAM instance profile: `sevasetu-app`.
+- IAM instance profile: `capeofcare-app`.
 - Security group: inbound 22 from **your IP only**, 80 and 443 from anywhere. Do not open 8787.
 - Allocate an Elastic IP and attach it, so the address survives restarts.
 
@@ -60,10 +70,10 @@ Narrow the Bedrock resource to the Nova Lite model and inference profile ARNs wh
 ```bash
 sudo apt-get update && sudo apt-get install -y git curl
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
-git clone https://github.com/m0bW/Donation_Project.git sevasetu && cd sevasetu
+git clone https://github.com/m0bW/Donation_Project.git capeofcare && cd capeofcare
 npm install            # not npm ci (see README)
 npm run build
-npm test               # optional: 70 tests, about 30 seconds
+npm test               # optional: 89 tests, about 40 seconds
 ```
 
 Create `.env` in the project folder (never commit it):
@@ -77,26 +87,28 @@ CUSTODY_SECRET=<openssl rand -hex 32, never change while pickups are in progress
 AWS_REGION=ap-south-1
 BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0
 LOCAL_USE_AWS_AI=true          # Rekognition photo checks + Bedrock drafts, kits and match ranking
-LOCAL_USE_AWS_ROUTES=true      # Amazon Location routes for pooled pickups
+LOCAL_USE_AWS_ROUTES=true      # Amazon Location routes for pooled pickups and live arrival times
+LOCAL_USE_AWS_TRACKING=true    # live trips stored in the Amazon Location tracker; address pins from Places
+LOCATION_TRACKER_NAME=capeofcare-trips
 LOCATION_API_KEY=<optional>
 VITE_LOCATION_API_KEY=<optional, needs a rebuild: npm run build>
 PICKUP_TIMEOUT_MINUTES=180
-SEVASETU_DEMO_MODE=true        # hackathon demo with sample data only; false for real users
+CAPEOFCARE_DEMO_MODE=true        # hackathon demo with sample data only; false for real users
 ```
 
-`SEVASETU_DEMO_MODE=true` keeps the "View as a demo person" switcher and shows email codes on screen, which judges need because there is no email sender yet. It also lets anyone act as the admin, so it is for sample data only.
+`CAPEOFCARE_DEMO_MODE=true` keeps the "View as a demo person" switcher and shows email codes on screen, which judges need because there is no email sender yet. It also lets anyone act as the admin, so it is for sample data only.
 
 ### A5. Keep it running (10 minutes)
 
-`/etc/systemd/system/sevasetu.service`:
+`/etc/systemd/system/capeofcare.service`:
 
 ```ini
 [Unit]
-Description=SevaSetu
+Description=Cape of Care
 After=network.target
 
 [Service]
-WorkingDirectory=/home/ubuntu/sevasetu
+WorkingDirectory=/home/ubuntu/capeofcare
 ExecStart=/usr/bin/npm start
 Restart=always
 User=ubuntu
@@ -106,9 +118,9 @@ WantedBy=multi-user.target
 ```
 
 ```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now sevasetu
+sudo systemctl daemon-reload && sudo systemctl enable --now capeofcare
 curl -s localhost:8787/api/health      # {"ok":true,...}
-journalctl -u sevasetu -f              # logs; first line shows ai=bedrock when Bedrock is on
+journalctl -u capeofcare -f              # logs; first line shows ai=bedrock when Bedrock is on
 ```
 
 ### A6. HTTPS with Caddy (15 minutes)
@@ -131,7 +143,7 @@ Replace `13-235-10-20` with your Elastic IP, using dashes. Open `https://13-235-
 1. Work through [AWS_TEST_CHECKLIST.md](AWS_TEST_CHECKLIST.md). Sections 1 to 9 should all pass. Section 10 proves AWS is really being called.
 2. Reset sample data at any time: Admin, **Reset demo data**.
 3. Data lives in `local-server/.data/db.json` and uploads in `local-server/.data/media/`. Back up with a nightly cron `tar` to S3, or take an EBS snapshot before the demo.
-4. Updating: `git pull && npm install && npm run build && sudo systemctl restart sevasetu`.
+4. Updating: `git pull && npm install && npm run build && sudo systemctl restart capeofcare`.
 
 ### A8. Costs and teardown
 
@@ -152,7 +164,22 @@ Teardown: terminate the instance, **release the Elastic IP** (unattached IPs are
 
 Registration certificates are private: S3 path `certificates/{identity}/`, readable only by the uploader and admins. A home's phone number and certificate key live in the admin-only `OrganisationPrivate` model and never reach the public.
 
-**Next step after the hackathon:** load the same `sevasetu.cedar` file into **Amazon Verified Permissions** and call `IsAuthorized` from the Lambdas, so one policy file governs both paths.
+**Next step after the hackathon:** load the same `capeofcare.cedar` file into **Amazon Verified Permissions** and call `IsAuthorized` from the Lambdas, so one policy file governs both paths.
+
+**Live delivery tracking on AWS.**
+
+- **Path A.**
+  - Positions go to the Amazon Location tracker (`capeofcare-trips`).
+  - Arrival times come from Amazon Location Routes, asked at most once a minute per trip.
+  - "Find from address" uses Places Geocode.
+  - The rules (phases, warnings, who sees what) are the same Cedar file as locally.
+  - Location sharing needs HTTPS, which Caddy gives you (A6).
+- **Path B.** `amplify/backend.ts` adds:
+  - a `live-tracking` stack with the tracker;
+  - a geofence collection (`capeofcare-stops`) whose ENTER events reach the `trip-events` Lambda through EventBridge;
+  - a `trip-watchdog` Lambda that runs every minute;
+  - an AppSync `onTripSignal` subscription. A signal carries no position: a client that hears it re-reads `getTrip`, which applies the visibility rules.
+- **Handoff photos** go to S3 under `handoffs/` (Path B) or the local media folder (Path A). They are checked by Rekognition before they are kept.
 
 ## Path B: full serverless with Amplify Gen 2 (6 to 8 working days)
 
@@ -161,7 +188,7 @@ The critical path is: **AWS-mode client, then sandbox deploy and fixes, then see
 ### Stage 0: Prerequisites (½ day, one person)
 
 1. **AWS account and budget guardrail.** Create an AWS Budgets monthly budget (for example US$20) with email alerts at 50 %, 80 % and 100 % before creating anything else. The architecture has no always-on compute (no EC2, RDS, NAT or App Runner); everything is pay-per-request.
-2. **IAM user or SSO profile** for deploying, with `AmplifyBackendDeployFullAccess`. Run `aws configure sso` (or `aws configure --profile sevasetu`) and confirm with `aws sts get-caller-identity --profile sevasetu`.
+2. **IAM user or SSO profile** for deploying, with `AmplifyBackendDeployFullAccess`. Run `aws configure sso` (or `aws configure --profile capeofcare`) and confirm with `aws sts get-caller-identity --profile capeofcare`.
 3. **Bedrock model access.** In the Bedrock console for **ap-south-1**, enable **Amazon Nova Lite** and confirm the cross-region inference profile `apac.amazon.nova-lite-v1:0` is listed. Without this, Flows 2–4 fall back to manual forms and distance ordering (they still work, just without AI).
 4. **Amazon Location Service v2 API key** (ap-south-1) allowing Maps (`GetStyleDescriptor`, tiles) and Routes (`CalculateRoutes`), restricted to the app's domain(s). Used as `VITE_LOCATION_API_KEY`.
 5. **Node 20+**, `npm install` (not `npm ci`; see README).
@@ -191,6 +218,14 @@ The critical path is: **AWS-mode client, then sandbox deploy and fixes, then see
    | `report`, `adminReports`, `resolveReport` | `createReport`, `listReports`, `resolveReport` |
    | `adminUsers`, `suspendUser`, `stuckHandoffs` | `listUsersAdmin`, `suspendUser` (also disables the Cognito user), `listStuckDeliveries` |
    | `listListings(q, category, area)`, `listNeeds(...)` | model `list()` with a `filter`, or filter in the browser (the lists are small) |
+   | `acceptDeliveryRequest(id, consent)` | `acceptDeliveryRequest` with `locationConsent` |
+   | `sendLocation`, `getTrip`, `getTrail` | `updateTripLocation`, `getTrip`, `getTripTrail` |
+   | live `trip` events (SSE) | subscribe to `onTripSignal(requestId)`, then call `getTrip` |
+   | `uploadHandoffPhoto` | `uploadData` to `handoffs/{identityId}/…`, then `attachHandoffPhoto` |
+   | `verifyPickupCode`, `verifyDeliveryCode` (with position) | the same mutations with `lat`, `lng`, `accuracy` |
+   | `adminLive`, `resolveTripFlag` | `listLiveTrips`, `resolveTripFlag` |
+   | `geocode`, `setMyPin`, `setOrgPin` | `geocodeAddress`, `setMyPin`, `setOrganisationPin` |
+   | `simulateTrip` | none (demo only; not deployed on Path B) |
 5. **Photos.** Upload with `uploadData` to `listings/{identityId}/{uuid}.jpg`, then call `analyzeListingPhoto`, which moderates, tags or deletes, and drafts in one call. Display photos with `getUrl` (presigned, 15 minutes).
 6. **Chat in real time.** Add an AppSync subscription for new messages on a request (a custom subscription on `sendRequestMessage`, filtered by `requestId`, with a participant check in the Lambda). Until then, poll `listRequestMessages` every 5 s; it already works.
 7. **Map.** Set `VITE_LOCATION_API_KEY`; `RouteMap` switches to MapLibre on Amazon Location tiles automatically.
@@ -199,7 +234,7 @@ The critical path is: **AWS-mode client, then sandbox deploy and fixes, then see
 ### Stage 2: Deploy a sandbox and harden it (1–2 days)
 
 ```bash
-npx ampx sandbox --profile sevasetu      # per-developer stack in ap-south-1, writes amplify_outputs.json
+npx ampx sandbox --profile capeofcare      # per-developer stack in ap-south-1, writes amplify_outputs.json
 VITE_RUNTIME_MODE=aws npm run dev        # the real app against the sandbox
 ```
 
@@ -207,7 +242,7 @@ Work through the "only AWS can prove" list from LOCAL_TESTING.md:
 
 - [ ] Sign up and confirm by email; new user lands in the `donor` group (post-confirmation trigger).
 - [ ] As a donor, writing a model directly from the browser console (e.g. `client.models.Listing.create`) is **denied**; only the custom mutations work.
-- [ ] Upload `selfie.jpg`-style photos: Rekognition blocks them and the S3 object is deleted. A safe photo gets the `sevasetu-moderation=passed` tag; `createListingSecure` refuses untagged keys.
+- [ ] Upload `selfie.jpg`-style photos: Rekognition blocks them and the S3 object is deleted. A safe photo gets the `capeofcare-moderation=passed` tag; `createListingSecure` refuses untagged keys.
 - [ ] Two browsers claim the same pickup: one succeeds, one gets the conflict error (DynamoDB conditional write).
 - [ ] Claim a pickup with `PICKUP_TIMEOUT_MINUTES=2` set on `secure-api`: an EventBridge schedule appears, fires, and the request returns to the feed (check CloudWatch logs of `pickup-timeout`).
 - [ ] Last-seat race on a 1-seat session: exactly one booking.
@@ -222,7 +257,7 @@ Expect a handful of fixes here: this code has never run against real services.
 1. **Seed script** (to write): `scripts/seed-aws.ts`, reusing `shared/seedData.ts`, creating the demo organisations, needs, listings and sessions through an admin-authorised data client. Mark everything `isDemo: true` so the Impact page's **Live activity only** toggle keeps working.
 2. **Bootstrap the admin.** Nobody can self-assign admin, by design. Sign up normally, then:
    ```bash
-   aws cognito-idp admin-add-user-to-group --profile sevasetu --region ap-south-1 \
+   aws cognito-idp admin-add-user-to-group --profile capeofcare --region ap-south-1 \
      --user-pool-id <from amplify_outputs.json> --username <admin email> --group-name admin
    ```
 3. Demo personas: create one real account per role (donor, volunteer, approved org, pending org). The demo switcher is disabled in AWS mode.
@@ -253,7 +288,7 @@ In-app notifications are stored in the `Notification` model by `notifyUsers()` i
 ### Teardown (Path B)
 
 ```bash
-npx ampx sandbox delete --profile sevasetu          # each developer sandbox
+npx ampx sandbox delete --profile capeofcare          # each developer sandbox
 ```
 
 In the console: delete the Amplify app (removes the branch stacks), then check for **retained** resources and delete them by hand: the S3 media bucket, DynamoDB tables if retention was enabled, CloudWatch log groups, any leftover `pickup-*` EventBridge schedules, the Location API key, and the Budget if no longer needed.

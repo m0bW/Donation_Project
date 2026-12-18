@@ -4,6 +4,11 @@ import type { ImpactSummary } from '../../shared/impact';
 import type { ModerationReason } from '../../shared/safety';
 import type { PlannedRoute } from '../../shared/routing';
 import type {
+  GeoPin,
+  TripFlag,
+  TripPhase,
+  TripPoint,
+  TripView,
   AppNotification,
   Booking,
   HomeTask,
@@ -32,7 +37,7 @@ import type {
 } from '../../shared/matching';
 import type { DeliveryFeedItem, MyRequestDetail, SafeRequestView } from '../../shared/requests';
 
-const TOKEN_STORAGE_KEY = 'sevasetu_local_token';
+const TOKEN_STORAGE_KEY = 'capeofcare_local_token';
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -240,8 +245,20 @@ export interface PooledRouteResponse {
   route: PlannedRoute;
 }
 
+export type HandoffPosition = { lat: number; lng: number; accuracy?: number };
+
+export interface AdminLiveTrip {
+  requestId: string;
+  status: string;
+  itemTitle: string;
+  volunteerName: string;
+  donorName: string;
+  orgName: string;
+  trip: TripView;
+}
+
 export const api = {
-  health: () => apiRequest<{ ok: boolean; mode: string; region: string }>('/api/health'),
+  health: () => apiRequest<{ ok: boolean; mode: string; region: string; demo?: boolean }>('/api/health'),
 
   signup: (payload: {
     email: string;
@@ -438,17 +455,41 @@ export const api = {
 
   getRequestCodes: (id: string) => apiRequest<CustodyCodesResponse>(`/api/requests/${id}/codes`),
 
-  verifyPickupCode: (id: string, code: string) =>
+  verifyPickupCode: (id: string, code: string, position?: HandoffPosition) =>
     apiRequest<{ request: RequestDetailView }>(`/api/requests/${id}/verify-pickup`, {
       method: 'POST',
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, position }),
     }),
 
-  verifyDeliveryCode: (id: string, code: string) =>
+  verifyDeliveryCode: (id: string, code: string, position?: HandoffPosition) =>
     apiRequest<{ request: RequestDetailView }>(`/api/requests/${id}/verify-delivery`, {
       method: 'POST',
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, position }),
     }),
+
+  // Live delivery tracking
+  sendLocation: (id: string, points: TripPoint[]) =>
+    apiRequest<{ accepted: number; rejected: number; phase: TripPhase; trip?: TripView }>(`/api/requests/${id}/location`, {
+      method: 'POST',
+      body: JSON.stringify({ points }),
+    }),
+  getTrip: (id: string) => apiRequest<{ trip: TripView }>(`/api/requests/${id}/trip`),
+  getTrail: (id: string) => apiRequest<{ points: TripPoint[] }>(`/api/requests/${id}/trail`),
+  uploadHandoffPhoto: (id: string, payload: { stage: 'pickup' | 'delivery'; fileName: string; mimeType: string; dataBase64: string }) =>
+    apiRequest<{ photoUrl: string; stage: string }>(`/api/requests/${id}/handoff-photo`, { method: 'POST', body: JSON.stringify(payload) }),
+  simulateTrip: (id: string) => apiRequest<{ steps: number; everyMs: number }>(`/api/requests/${id}/simulate-trip`, { method: 'POST' }),
+  adminLive: () => apiRequest<{ trips: AdminLiveTrip[] }>('/api/admin/live'),
+  resolveTripFlag: (id: string, flagId: string, resolution: string) =>
+    apiRequest<{ flag: TripFlag }>(`/api/requests/${id}/trip-flags/${encodeURIComponent(flagId)}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ resolution }),
+    }),
+  geocode: (address: string) =>
+    apiRequest<{ lat: number; lng: number; precise: boolean }>('/api/geocode', { method: 'POST', body: JSON.stringify({ address }) }),
+  setMyPin: (pin: { lat: number; lng: number; source: 'geocode' | 'manual' }) =>
+    apiRequest<{ pin: GeoPin }>('/api/account/pin', { method: 'POST', body: JSON.stringify(pin) }),
+  setOrgPin: (orgId: string, pin: { lat: number; lng: number; source: 'geocode' | 'manual' }) =>
+    apiRequest<{ pin: GeoPin }>(`/api/organisations/${orgId}/pin`, { method: 'POST', body: JSON.stringify(pin) }),
 
   listMessages: (id: string) => apiRequest<{ messages: Message[] }>(`/api/requests/${id}/messages`),
 
@@ -518,9 +559,10 @@ export const api = {
     return apiRequest<DeliveryFeedResponse>(`/api/requests/delivery-feed${qs ? `?${qs}` : ''}`);
   },
 
-  acceptDeliveryRequest: (requestId: string) =>
+  acceptDeliveryRequest: (requestId: string, locationConsent: boolean) =>
     apiRequest<MyRequestDetail>(`/api/requests/${encodeURIComponent(requestId)}/accept`, {
       method: 'POST',
+      body: JSON.stringify({ locationConsent }),
     }),
 
   getMyRequests: () => apiRequest<{ requests: MyRequestDetail[] }>('/api/requests/mine'),

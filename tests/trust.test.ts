@@ -67,7 +67,7 @@ describe('Trust rules (Cedar)', () => {
 
     const v = await newVolunteer('carrier@example.com');
     await confirmEmail(baseUrl, v.token, v.code);
-    const noId = await post(`/api/requests/${r1}/accept`, v.token);
+    const noId = await post(`/api/requests/${r1}/accept`, v.token, { locationConsent: true });
     expect(noId.status).toBe(403);
     expect(noId.body.rule).toBe('id-not-checked');
 
@@ -79,13 +79,13 @@ describe('Trust rules (Cedar)', () => {
     expect((await post(`/api/approvals/${id}/review`, org, { status: 'approved', idSeen: true })).status).toBe(200);
     expect((await api('/api/auth/me', { token: v.token })).body.trust.idCheckedBy).toEqual(['Sneha Balala Nilayam']);
 
-    expect((await post(`/api/requests/${r1}/accept`, v.token)).status).toBe(200);
-    const second = await post(`/api/requests/${r2}/accept`, v.token);
+    expect((await post(`/api/requests/${r1}/accept`, v.token, { locationConsent: true })).status).toBe(200);
+    const second = await post(`/api/requests/${r2}/accept`, v.token, { locationConsent: true });
     expect(second.status).toBe(403);
     expect(second.body.rule).toBe('new-volunteer-limit');
 
     // An experienced volunteer (hours confirmed by homes) can pool both.
-    expect((await post(`/api/requests/${r2}/accept`, await as('demo-vol-2'))).status).toBe(200);
+    expect((await post(`/api/requests/${r2}/accept`, await as('demo-vol-2'), { locationConsent: true })).status).toBe(200);
   });
 
   it("keeps a home's phone number and certificate away from the public", async () => {

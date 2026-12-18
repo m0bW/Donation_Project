@@ -5,7 +5,7 @@ import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 import { LanguagePicker } from './chrome';
 
-const SEEN_KEY = 'sevasetu_guide_seen';
+const SEEN_KEY = 'capeofcare_guide_seen';
 
 export function guideSeen(): boolean {
   try {

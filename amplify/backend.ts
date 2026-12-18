@@ -1,6 +1,9 @@
 import { defineBackend } from '@aws-amplify/backend';
 import { Stack } from 'aws-cdk-lib';
+import { Rule } from 'aws-cdk-lib/aws-events';
+import { LambdaFunction } from 'aws-cdk-lib/aws-events-targets';
 import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
+import { CfnGeofenceCollection, CfnTracker, CfnTrackerConsumer } from 'aws-cdk-lib/aws-location';
 import { DEFAULT_BEDROCK_MODEL_ID } from '../shared/constants';
 import { auth } from './auth/resource';
 import { data } from './data/resource';
@@ -8,6 +11,8 @@ import { aiAssist } from './functions/ai-assist/resource';
 import { pickupTimeout } from './functions/pickup-timeout/resource';
 import { secureApi } from './functions/secure-api/resource';
 import { storage } from './storage/resource';
+import { tripEvents } from './functions/trip-events/resource';
+import { tripWatchdog } from './functions/trip-watchdog/resource';
 
 /**
  * Amplify Gen 2 backend entry point for ap-south-1.
@@ -21,6 +26,8 @@ export const backend = defineBackend({
   secureApi,
   aiAssist,
   pickupTimeout,
+  tripEvents,
+  tripWatchdog,
 });
 
 const bucket = backend.storage.resources.bucket;
@@ -105,3 +112,88 @@ aiLambda.addToRolePolicy(
     ],
   }),
 );
+
+// --- Live delivery tracking (docs/LIVE_TRACKING_PLAN.md) -------------------------------------------
+// Tracker: one device per delivery (device id = request id). Distance-based filtering drops GPS jitter
+// under 30 m, which also keeps the cost down. Position history is kept for 30 days by Amazon Location.
+const trackingStack = backend.createStack('live-tracking');
+const tripTracker = new CfnTracker(trackingStack, 'TripTracker', {
+  trackerName: 'capeofcare-trips',
+  positionFiltering: 'DistanceBased',
+  description: 'Cape of Care volunteer deliveries (one device per delivery request).',
+});
+// Geofences: a circle around each delivery's pickup and drop-off; ENTER events go to EventBridge.
+const stops = new CfnGeofenceCollection(trackingStack, 'TripStops', {
+  collectionName: 'capeofcare-stops',
+  description: 'Pickup and drop-off circles for live deliveries.',
+});
+const consumer = new CfnTrackerConsumer(trackingStack, 'TripStopsLink', {
+  trackerName: tripTracker.trackerName,
+  consumerArn: stops.attrArn,
+});
+consumer.addDependency(tripTracker);
+consumer.addDependency(stops);
+
+const trackingEnv = (fn: { addEnvironment: (k: string, v: string) => void }) => {
+  fn.addEnvironment('LOCATION_TRACKER_NAME', tripTracker.trackerName);
+  fn.addEnvironment('LOCATION_GEOFENCE_COLLECTION', stops.collectionName);
+};
+trackingEnv(backend.secureApi);
+trackingEnv(backend.pickupTimeout);
+
+// secure-api: positions in, route replay out, geofences per delivery, address lookup, handoff photos.
+secureLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['geo:BatchUpdateDevicePosition', 'geo:GetDevicePositionHistory'],
+    resources: [tripTracker.attrArn],
+  }),
+);
+secureLambda.addToRolePolicy(
+  new PolicyStatement({ actions: ['geo:BatchPutGeofence', 'geo:BatchDeleteGeofence'], resources: [stops.attrArn] }),
+);
+secureLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['geo-places:Geocode'],
+    resources: [`arn:aws:geo-places:${Stack.of(secureLambda).region}::provider/default`],
+  }),
+);
+secureLambda.addToRolePolicy(
+  new PolicyStatement({ actions: ['s3:GetObject', 's3:DeleteObject'], resources: [`${bucket.bucketArn}/handoffs/*`] }),
+);
+secureLambda.addToRolePolicy(
+  new PolicyStatement({ actions: ['rekognition:DetectModerationLabels', 'rekognition:DetectFaces', 'rekognition:DetectText'], resources: ['*'] }),
+);
+tables['PlacePin'].grantReadWriteData(secureLambda);
+timeoutLambda.addToRolePolicy(new PolicyStatement({ actions: ['geo:BatchDeleteGeofence'], resources: [stops.attrArn] }));
+
+// trip-events: geofence ENTER -> move the trip to "at pickup" / "nearly there".
+const eventsLambda = backend.tripEvents.resources.lambda;
+backend.tripEvents.addEnvironment('REQUEST_TABLE', tables['Request'].tableName);
+tables['Request'].grantReadWriteData(eventsLambda);
+new Rule(trackingStack, 'TripGeofenceEnter', {
+  description: 'Cape of Care: a volunteer entered a pickup or drop-off circle.',
+  eventPattern: {
+    source: ['aws.geo'],
+    detailType: ['Location Geofence Event'],
+    detail: { EventType: ['ENTER'] },
+    resources: [stops.attrArn],
+  },
+  targets: [new LambdaFunction(eventsLambda)],
+});
+
+// trip-watchdog (every minute): lost signal, long stops, moving away from the home.
+const watchdogLambda = backend.tripWatchdog.resources.lambda;
+for (const [env, model] of [
+  ['REQUEST_TABLE', 'Request'],
+  ['USER_TABLE', 'User'],
+  ['ORGANISATION_TABLE', 'Organisation'],
+  ['PLACE_PIN_TABLE', 'PlacePin'],
+  ['NOTIFICATION_TABLE', 'Notification'],
+] as const) {
+  backend.tripWatchdog.addEnvironment(env, tables[model].tableName);
+}
+tables['Request'].grantReadWriteData(watchdogLambda);
+tables['User'].grantReadData(watchdogLambda);
+tables['Organisation'].grantReadData(watchdogLambda);
+tables['PlacePin'].grantReadData(watchdogLambda);
+tables['Notification'].grantWriteData(watchdogLambda);

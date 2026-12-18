@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalApp } from '../local-server/app';
 import { createMemoryStore, type LocalStore } from '../local-server/store';
-import { ALL_CHECKS, HOME_REGISTRATION, confirmEmail, uploadCertificate } from './trustHelpers';
+import { ALL_CHECKS, HOME_REGISTRATION, confirmEmail, takeHandoffPhoto, uploadCertificate } from './trustHelpers';
 
 let baseUrl = '';
 let store: LocalStore;
@@ -145,12 +145,13 @@ describe('Items 2, 3 & 4 — offers, undo actions and notifications', () => {
 
     const r2 = (await post('/api/requests/reserve', org, { listingId: 'demo-listing-8', needItemId: 'demo-ni-1', delivery: 'volunteer' })).body.request.id;
     const meera = await as('demo-vol-2');
-    await post(`/api/requests/${r2}/accept`, meera);
+    await post(`/api/requests/${r2}/accept`, meera, { locationConsent: true });
     expect((await post(`/api/requests/${r2}/release`, meera)).status).toBe(200);
     expect(store.getState().requests.find((r) => r.id === r2)).toMatchObject({ status: 'pending', volunteerId: undefined });
 
-    await post(`/api/requests/${r2}/accept`, meera);
+    await post(`/api/requests/${r2}/accept`, meera, { locationConsent: true });
     expect((await post(`/api/requests/${r2}/unlock`, org)).status).toBe(409); // not locked yet
+    await takeHandoffPhoto(baseUrl, meera, r2, 'pickup');
     for (let i = 0; i < 5; i += 1) await post(`/api/requests/${r2}/verify-pickup`, meera, { code: '000000' });
     expect((await post(`/api/requests/${r2}/verify-pickup`, meera, { code: '000000' })).status).toBe(423);
     expect((await post(`/api/requests/${r2}/unlock`, org)).status).toBe(200);
@@ -237,9 +238,9 @@ describe('Item 10 — admin tools', () => {
     expect((await post('/api/admin/users/demo-admin-1/suspend', admin, { suspended: true })).status).toBe(400);
     expect((await post('/api/admin/users/demo-vol-4/suspend', admin, { suspended: true })).status).toBe(200);
     expect((await api('/api/auth/me', { token: reporter })).status).toBe(401);
-    expect((await post('/api/auth/login', undefined, { email: 'fatima.vol@sevasetu.local', password: 'DemoPass123!' })).status).toBe(403);
+    expect((await post('/api/auth/login', undefined, { email: 'fatima.vol@capeofcare.local', password: 'DemoPass123!' })).status).toBe(403);
     await post('/api/admin/users/demo-vol-4/suspend', admin, { suspended: false });
-    expect((await post('/api/auth/login', undefined, { email: 'fatima.vol@sevasetu.local', password: 'DemoPass123!' })).status).toBe(200);
+    expect((await post('/api/auth/login', undefined, { email: 'fatima.vol@capeofcare.local', password: 'DemoPass123!' })).status).toBe(200);
 
     // The handoff locked in an earlier test was reset; lock a fresh one and see it listed.
     const r = store.getState().requests.find((x) => x.status === 'accepted')!;

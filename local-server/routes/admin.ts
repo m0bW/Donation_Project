@@ -67,7 +67,7 @@ export function registerAdminRoutes(app: Express, store: LocalStore) {
     };
     state.reports.push(report);
     store.save();
-    res.status(201).json({ report, message: 'Thanks. The SevaSetu team will review it.' });
+    res.status(201).json({ report, message: 'Thanks. The Cape of Care team will review it.' });
   });
 
   app.get('/api/admin/reports', requireRole('admin'), (_req, res) => {
@@ -92,7 +92,7 @@ export function registerAdminRoutes(app: Express, store: LocalStore) {
         const listing = state.listings.find((l) => l.id === report.targetId);
         if (listing) {
           const active = state.requests.find((r) => r.listingId === listing.id && (r.status === 'pending' || r.status === 'accepted'));
-          if (active) cancelRequestRecord(store, active, admin, 'admin', 'Removed by the SevaSetu team after a report.', 'keep');
+          if (active) cancelRequestRecord(store, active, admin, 'admin', 'Removed by the Cape of Care team after a report.', 'keep');
           listing.status = 'removed';
           listing.removedReason = 'admin';
         }
@@ -101,7 +101,7 @@ export function registerAdminRoutes(app: Express, store: LocalStore) {
         if (need) need.status = 'closed';
       } else if (report.targetType === 'message') {
         const msg = state.messages.find((m) => m.id === report.targetId);
-        if (msg) msg.text = '[Removed by the SevaSetu team]';
+        if (msg) msg.text = '[Removed by the Cape of Care team]';
       } else if (report.targetType === 'user') {
         const user = state.users.find((u) => u.id === report.targetId);
         if (user && !user.roles.includes('admin')) user.suspended = true;

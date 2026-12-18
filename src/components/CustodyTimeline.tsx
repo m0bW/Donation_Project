@@ -3,6 +3,7 @@ import { Check, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import type { CustodyCodesResponse, RequestDetailView } from '../../shared/types';
 import { useT } from '../i18n';
 import { Badge, Button, Field, Notice, Panel, cx, inputClass } from './ui';
+import { HandoffPhoto } from './HandoffPhoto';
 
 function formatTime(iso: string) {
   try {
@@ -22,11 +23,13 @@ export function CustodyTimeline({
   codes,
   onVerifyPickup,
   onVerifyDelivery,
+  onPhotoSaved,
 }: {
   request: RequestDetailView;
   codes: CustodyCodesResponse | null;
   onVerifyPickup: (code: string) => Promise<void>;
   onVerifyDelivery: (code: string) => Promise<void>;
+  onPhotoSaved?: () => Promise<void> | void;
 }) {
   const t = useT();
   const [codeInput, setCodeInput] = useState('');
@@ -43,6 +46,10 @@ export function CustodyTimeline({
     (!isVolunteerFlow &&
       request.viewerRole === 'donor' &&
       (request.status === 'pending' || request.status === 'accepted'));
+  // Volunteer handoffs need a photo of the item first; a donor delivering in person doesn't.
+  const photoStage = isVolunteerFlow && request.viewerRole === 'volunteer' ? (canEnterPickup ? 'pickup' : canEnterDelivery ? 'delivery' : null) : null;
+  const photoUrl = photoStage ? request.trip?.[photoStage]?.photoUrl : undefined;
+  const photoMissing = Boolean(photoStage && !photoUrl);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -151,6 +158,12 @@ export function CustodyTimeline({
             </Notice>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              {photoStage && (
+                <div className="border-b border-wash-200 pb-4">
+                  <HandoffPhoto requestId={request.id} stage={photoStage} photoUrl={photoUrl} onSaved={() => onPhotoSaved?.()} />
+                </div>
+              )}
+              {photoStage && <p className="font-semibold text-ink-900">{t('code.step')}</p>}
               <Field
                 label="6-digit code"
                 htmlFor="custody-code-input"
@@ -168,9 +181,9 @@ export function CustodyTimeline({
                     placeholder="000000"
                     className={cx(inputClass, 'type-display max-w-[14rem] tracking-[0.25em]')}
                   />
-                  <Button type="submit" loading={busy} variant={canEnterDelivery ? 'approve' : 'primary'}>
+                  <Button type="submit" loading={busy} disabled={photoMissing} variant={canEnterDelivery ? 'approve' : 'primary'}>
                     <KeyRound className="h-4 w-4" aria-hidden />
-                    {canEnterPickup ? 'Confirm pickup' : 'Confirm delivery'}
+                    {photoMissing ? t('photo.needed') : canEnterPickup ? 'Confirm pickup' : 'Confirm delivery'}
                   </Button>
                 </div>
               </Field>

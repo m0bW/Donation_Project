@@ -114,7 +114,7 @@ describe('Phase 8 — Flow 8: Live Impact Page & Privacy Guarantees', () => {
     expect(serialized).not.toContain('Secret Donor Person');
     expect(serialized).not.toContain('Unapproved Pending Shelter');
     expect(serialized).not.toContain('Ananya Rao');
-    expect(serialized).not.toContain('@sevasetu.local');
+    expect(serialized).not.toContain('@capeofcare.local');
     expect(serialized).not.toContain('addressPrivate');
     expect(body.totals.approvedOrganisations).toBe(2);
     expect(body.totals.availableListings).toBe(8);

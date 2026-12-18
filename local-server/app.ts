@@ -29,6 +29,8 @@ import { registerAdminRoutes } from './routes/admin';
 import { registerHomeRoutes } from './routes/home';
 import { type Phase9Options, registerPhase9Routes } from './routes/certificatesAndRoutes';
 import { registerSessionRoutes } from './routes/sessions';
+import { registerTripRoutes } from './routes/trips';
+import type { TrackingOptions } from './tracking';
 import { type MatchingOptions, registerMatchingRoutes } from './routes/matching';
 import { type RequestRouteOptions, registerRequestRoutes } from './routes/requests';
 import { registerCustodyRoutes } from './routes/custody';
@@ -37,7 +39,7 @@ import { registerListingRoutes } from './routes/listings';
 import { registerNeedRoutes } from './routes/needs';
 import { type LocalStore, hashPassword, verifyPassword } from './store';
 
-export interface LocalAppOptions extends MatchingOptions, RequestRouteOptions, Phase9Options {
+export interface LocalAppOptions extends MatchingOptions, RequestRouteOptions, Phase9Options, TrackingOptions {
   enableDemoSwitch?: boolean;
   /** AI/moderation provider. Defaults to the offline simulator. */
   ai?: AiProvider;
@@ -45,22 +47,23 @@ export interface LocalAppOptions extends MatchingOptions, RequestRouteOptions, P
 
 export function createLocalApp(store: LocalStore, options: LocalAppOptions = {}) {
   const app = express();
-  // Off in production unless SEVASETU_DEMO_MODE=true: a hosted demo with sample data only, where judges
+  // Off in production unless CAPEOFCARE_DEMO_MODE=true: a hosted demo with sample data only, where judges
   // switch between personas and email codes show on screen (there is no email sender yet).
   const enableDemoSwitch =
     options.enableDemoSwitch ??
-    (process.env.SEVASETU_DEMO_MODE === 'true' ||
+    (process.env.CAPEOFCARE_DEMO_MODE === 'true' ||
       (process.env.VITE_RUNTIME_MODE !== 'aws' && process.env.NODE_ENV !== 'production'));
   const ai = options.ai ?? createSimulatorProvider();
 
   const smallJson = express.json({ limit: '1mb' });
   const photoJson = express.json({ limit: '8mb' }); // 5 MB image as base64
   app.use(cors());
-  app.use((req, res, next) => (req.path === '/api/listings/photo' ? photoJson : smallJson)(req, res, next));
+  const takesPhoto = (path: string) => path === '/api/listings/photo' || /^\/api\/requests\/[^/]+\/handoff-photo$/.test(path);
+  app.use((req, res, next) => (takesPhoto(req.path) ? photoJson : smallJson)(req, res, next));
   app.use(attachAuthMiddleware(store));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, mode: 'local', region: 'ap-south-1', ai: ai.name });
+    res.json({ ok: true, mode: 'local', region: 'ap-south-1', ai: ai.name, demo: enableDemoSwitch });
   });
 
   // --- AUTH ---
@@ -145,7 +148,7 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
       return;
     }
     if (user.suspended) {
-      res.status(403).json({ error: 'This account is suspended. Contact the SevaSetu team.' });
+      res.status(403).json({ error: 'This account is suspended. Contact the Cape of Care team.' });
       return;
     }
 
@@ -283,7 +286,8 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
         if (isAdmin) return { ...org, certificateUrl: org.certificateKey ? signMediaUrl(org.certificateKey) : undefined };
         if (user && org.ownerId === user.id) return org;
         // Public view: what was verified, never the phone number, the certificate or who checked it.
-        const { contactPhone: _p, certificateKey: _c, verification, ...rest } = org;
+        // The exact drop-off pin goes only to the volunteer on a trip (through the trip view).
+        const { contactPhone: _p, certificateKey: _c, pin: _pin, verification, ...rest } = org;
         return {
           ...rest,
           verification: verification ? { ...verification, checkedBy: '', note: undefined } : undefined,
@@ -428,6 +432,7 @@ export function createLocalApp(store: LocalStore, options: LocalAppOptions = {})
   registerImpactRoutes(app, store);
   registerSessionRoutes(app, store);
   registerPhase9Routes(app, store, options);
+  registerTripRoutes(app, store, ai, { ...options, enableDemoSwitch });
 
   // Signed-in users see the roster; free slots and skills only go to orgs, admins and the volunteer themself.
   app.get('/api/volunteers', requireAuth, (req: AuthenticatedRequest, res) => {

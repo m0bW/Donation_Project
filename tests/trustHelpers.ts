@@ -35,3 +35,20 @@ export async function uploadCertificate(baseUrl: string, token: string): Promise
   if (res.status !== 201) throw new Error(`certificate upload failed: ${JSON.stringify(res.body)}`);
   return res.body.certificateKey as string;
 }
+
+/** A tiny JPEG: the server checks the signature, and the simulator moderates by file name. */
+export const ITEM_JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 7)]);
+
+/** The volunteer photographs the item at the door (pickup) or at the home (delivery). */
+export async function takeHandoffPhoto(baseUrl: string, token: string, requestId: string, stage: 'pickup' | 'delivery') {
+  const res = await call(baseUrl, `/api/requests/${requestId}/handoff-photo`, token, {
+    stage,
+    fileName: `${stage}-item.jpg`,
+    mimeType: 'image/jpeg',
+    dataBase64: ITEM_JPEG.toString('base64'),
+  });
+  if (res.status !== 201) throw new Error(`handoff-photo failed: ${JSON.stringify(res.body)}`);
+}
+
+/** Claiming a pickup includes agreeing to share live location until delivery. */
+export const CLAIM_BODY = JSON.stringify({ locationConsent: true });

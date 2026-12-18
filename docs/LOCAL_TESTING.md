@@ -1,4 +1,4 @@
-# Testing SevaSetu locally
+# Testing Cape of Care locally
 
 **Short answer: you do not need AWS to test any feature.** Every flow (1–9) runs on your laptop. Each AWS service has a local stand-in that enforces the same rules and returns the same data shapes:
 
@@ -74,6 +74,16 @@ Tick each line. Run it once at desktop width and once on a phone (or the browser
 - [ ] Claim two pickups: **Your pooled run** shows collect-then-deliver order, distance, time and a map.
 - [ ] Two volunteers clicking **Claim** on the same pickup at once: exactly one wins; the other sees "Another volunteer claimed this pickup".
 
+### Live delivery and handoff photos (Meera, then Ananya and Lakshmi)
+- [ ] Claim a pickup: a dialog asks to share location while carrying the item. Agree.
+- [ ] The delivery page shows **Live delivery** with five steps. A desktop browser may block location; the card then says so.
+- [ ] Press **Demo drive** (demo mode only). The volunteer moves toward the donor, with arrival time and distance. Press it again after each step.
+- [ ] Before the pickup code, take a **photo of the item**. **Confirm pickup** stays disabled until the photo is saved. The local photo checker refuses a file named like `selfie.jpg`, `child.jpg`, `face.jpg` or `aadhaar.jpg`.
+- [ ] Enter Ananya's pickup code (her delivery page shows it). Then **Demo drive** to the home, take the delivery photo and enter Lakshmi's code.
+- [ ] As Ananya after pickup: steps and arrival time, no moving dot. As Lakshmi: the moving dot and both photos.
+- [ ] As the admin: **Live deliveries** lists the trip. **Replay route** draws it, and warnings can be resolved with a note.
+- [ ] Lakshmi's dashboard and Ananya's account page: **Exact spot** with **Find from address**, nudge arrows and **Save this spot**.
+
 ### Time volunteer: Rohit Sharma
 - [ ] **Sessions at homes**: booked at Sneha's reading circle (**Cancel booking** frees the place); **Ask to volunteer here** at Asha shows **Waiting for … to approve you**.
 - [ ] Once a home confirms hours: **Your certificate** → **Create certificate** downloads a PDF with a QR code.
@@ -117,6 +127,8 @@ These are coded, and typechecked against the real Amplify types, but can't run l
 - DynamoDB transactions and conditional writes under real concurrency.
 - S3 uploads from the browser, moderation tags, and object deletion on refusal.
 - EventBridge one-shot schedules firing the pickup-timeout Lambda.
+- Amazon Location tracker, geofence ENTER events, the trip watchdog schedule and the AppSync trip signal (live tracking itself works locally).
+- Location sharing from a real phone over HTTPS, including a locked screen and the Android app (Phase 4).
 - IAM least-privilege policies (Bedrock, Rekognition, Location, Scheduler, S3, Cognito).
 - Amplify Hosting, custom domain and HTTPS.
 - Password reset by email (Cognito sends the code) and suspension (Cognito disables the user).

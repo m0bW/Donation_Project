@@ -9,13 +9,19 @@ import { defineStorage } from '@aws-amplify/backend';
  * - The ai-assist / secure-api Lambdas get scoped S3 permissions in amplify/backend.ts.
  */
 export const storage = defineStorage({
-  name: 'sevasetuMedia',
+  name: 'capeOfCareMedia',
   access: (allow) => ({
     'listings/{entity_id}/*': [
       allow.entity('identity').to(['read', 'write', 'delete']),
       allow.groups(['admin']).to(['read']),
     ],
     'voice/{entity_id}/*': [allow.entity('identity').to(['read', 'write', 'delete'])],
+    // Handoff photos (item at pickup / at the home): the volunteer uploads, admins read. Donor and home
+    // see them through short-lived links from the secure-api Lambda, only for their own delivery.
+    'handoffs/{entity_id}/*': [
+      allow.entity('identity').to(['read', 'write', 'delete']),
+      allow.groups(['admin']).to(['read']),
+    ],
     // Home registration certificates: the uploader and admins only.
     'certificates/{entity_id}/*': [
       allow.entity('identity').to(['read', 'write']),

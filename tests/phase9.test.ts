@@ -5,6 +5,7 @@ import { createMemoryStore, type LocalStore } from '../local-server/store';
 import { sweepPickupTimeouts } from '../local-server/timeouts';
 import { planPooledRoute } from '../shared/routing';
 import { buildCertificatePdf } from '../src/lib/certificatePdf';
+import { CLAIM_BODY, takeHandoffPhoto } from './trustHelpers';
 
 let baseUrl = '';
 let store: LocalStore;
@@ -140,8 +141,8 @@ describe('Phase 9 — pickup timeout reassignment', () => {
     const r2 = (await reserve('demo-listing-8', 'demo-ni-1')).body.request.id;
 
     const meera = await as('demo-vol-2');
-    await api(`/api/requests/${r1}/accept`, { method: 'POST', token: meera });
-    await api(`/api/requests/${r2}/accept`, { method: 'POST', token: meera });
+    await api(`/api/requests/${r1}/accept`, { method: 'POST', token: meera, body: CLAIM_BODY });
+    await api(`/api/requests/${r2}/accept`, { method: 'POST', token: meera, body: CLAIM_BODY });
     const held = store.getState().requests.find((r) => r.id === r1)!;
     expect(held.pickupDeadline).toBeTruthy();
     expect(new Date(held.pickupDeadline!).getTime() - Date.now()).toBeGreaterThan(55 * 60_000);
@@ -157,6 +158,7 @@ describe('Phase 9 — pickup timeout reassignment', () => {
 
     // Meera picks up r2 (clears its deadline), then the clock runs past the deadline.
     const donorCode = (await api(`/api/requests/${r2}/codes`, { token: await as('demo-donor-vol-1') })).body.pickupCode;
+    await takeHandoffPhoto(baseUrl, meera, r2, 'pickup');
     expect((await api(`/api/requests/${r2}/verify-pickup`, { method: 'POST', token: meera, body: JSON.stringify({ code: donorCode }) })).status).toBe(200);
 
     const released = sweepPickupTimeouts(store, new Date(Date.now() + 61 * 60_000));
@@ -227,7 +229,7 @@ describe('Phase 9 — certificate PDF', () => {
   it('builds a real PDF with the QR verification link', async () => {
     const doc = await buildCertificatePdf(
       { id: 'ABCDEFGH23', userId: 'u', volunteerName: 'Rohit Sharma', hours: 19.5, issuedAt: new Date().toISOString() },
-      'https://sevasetu.example',
+      'https://capeofcare.example',
     );
     const bytes = Buffer.from(doc.output('arraybuffer'));
     expect(bytes.subarray(0, 4).toString()).toBe('%PDF');

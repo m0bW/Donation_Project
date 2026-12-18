@@ -2,6 +2,7 @@ import { DEFAULT_PICKUP_TIMEOUT_MINUTES } from '../shared/constants';
 import { notify } from './notifications';
 import { emitRequestEvent } from './requestEvents';
 import type { LocalStore } from './store';
+import { endTrip, sweepTrips } from './tracking';
 
 /** Flow 9: minutes a volunteer has between claiming and confirming pickup. PICKUP_TIMEOUT_MINUTES overrides. */
 export function pickupTimeoutMinutes(override?: number): number {
@@ -26,6 +27,7 @@ export function sweepPickupTimeouts(store: LocalStore, now = new Date()): string
     if (r.status !== 'accepted' || !r.volunteerId || !r.pickupDeadline) continue;
     if (new Date(r.pickupDeadline).getTime() > now.getTime()) continue;
     const volunteer = state.users.find((u) => u.id === r.volunteerId);
+    endTrip(store, r, 'ended', now);
     r.status = 'pending';
     r.volunteerId = undefined;
     r.pickupDeadline = undefined;
@@ -47,8 +49,12 @@ export function sweepPickupTimeouts(store: LocalStore, now = new Date()): string
   return released;
 }
 
+/** Every 30 seconds: unconfirmed pickups go back to the feed, and live trips get their safety checks. */
 export function startPickupTimeoutSweeper(store: LocalStore, everyMs = 30_000): () => void {
-  const timer = setInterval(() => sweepPickupTimeouts(store), everyMs);
+  const timer = setInterval(() => {
+    sweepPickupTimeouts(store);
+    sweepTrips(store);
+  }, everyMs);
   timer.unref?.();
   return () => clearInterval(timer);
 }

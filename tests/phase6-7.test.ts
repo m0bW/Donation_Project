@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalApp } from '../local-server/app';
 import { createMemoryStore, type LocalStore } from '../local-server/store';
 import { deriveCustodyCode, getCustodySecret, initCustodyHashes } from '../shared/server/custody';
+import { takeHandoffPhoto } from './trustHelpers';
 
 let baseUrl = '';
 let store: LocalStore;
@@ -146,7 +147,8 @@ describe('Phase 6 & 7 — Chain of custody, participant chat & address privacy',
     });
     expect(skipDelivery.status).toBe(409);
 
-    // Volunteer enters pickup code -> picked_up
+    // Volunteer photographs the item, then enters the pickup code -> picked_up
+    await takeHandoffPhoto(baseUrl, volToken, reqId, 'pickup');
     const pickupRes = await api(`/api/requests/${reqId}/verify-pickup`, {
       method: 'POST',
       token: volToken,
@@ -155,7 +157,8 @@ describe('Phase 6 & 7 — Chain of custody, participant chat & address privacy',
     expect(pickupRes.status).toBe(200);
     expect(pickupRes.body.request.status).toBe('picked_up');
 
-    // Volunteer enters delivery code -> delivered + side effects
+    // Volunteer photographs the item at the home, then enters the delivery code -> delivered
+    await takeHandoffPhoto(baseUrl, volToken, reqId, 'delivery');
     const deliveryRes = await api(`/api/requests/${reqId}/verify-delivery`, {
       method: 'POST',
       token: volToken,
@@ -226,6 +229,7 @@ describe('Phase 6 & 7 — Chain of custody, participant chat & address privacy',
     const { body: codes } = await api(`/api/requests/${reqId}/codes`, { token: donorToken });
     const wrongCode = codes.pickupCode === '123456' ? '654321' : '123456';
 
+    await takeHandoffPhoto(baseUrl, volToken, reqId, 'pickup');
     // Malformed code does not burn an attempt
     const badFormat = await api(`/api/requests/${reqId}/verify-pickup`, {
       method: 'POST',

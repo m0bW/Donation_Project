@@ -165,6 +165,7 @@ describe('Phase 5 — Flow 5: Volunteer Enrolment, Feed Matching & Atomic Claims
 
       const timeAccept = await apiJson(baseUrl, `/api/requests/${requestId}/accept`, {
         method: 'POST',
+        body: JSON.stringify({ locationConsent: true }),
         headers: { Authorization: `Bearer ${timeOnlyToken}` },
       });
       expect(timeAccept.status).toBe(403);
@@ -231,10 +232,12 @@ describe('Phase 5 — Flow 5: Volunteer Enrolment, Feed Matching & Atomic Claims
       const [accept1, accept2] = await Promise.all([
         apiJson(baseUrl, `/api/requests/${requestId}/accept`, {
           method: 'POST',
+          body: JSON.stringify({ locationConsent: true }),
           headers: { Authorization: `Bearer ${vol1Token}` },
         }),
         apiJson(baseUrl, `/api/requests/${requestId}/accept`, {
           method: 'POST',
+          body: JSON.stringify({ locationConsent: true }),
           headers: { Authorization: `Bearer ${vol2Token}` },
         }),
       ]);

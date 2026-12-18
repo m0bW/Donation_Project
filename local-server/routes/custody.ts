@@ -21,6 +21,8 @@ import { notify } from '../notifications';
 import { emitRequestEvent } from '../requestEvents';
 import type { DatabaseState, LocalStore } from '../store';
 import { signMediaUrl } from './listings';
+import { authorize } from '../../shared/server/policy';
+import { endTrip, handoffNote, recordHandoff, viewTrip } from '../tracking';
 
 function fail(res: Response, status: number, error: string, extra: Record<string, unknown> = {}) {
   res.status(status).json({ error, ...extra });
@@ -118,6 +120,7 @@ export function presentRequestDetail(
     donorName: donor?.name ?? 'Donor',
     volunteerName: volunteer?.name,
     pickupDeadline: reqRecord.status === 'accepted' ? reqRecord.pickupDeadline : undefined,
+    trip: viewTrip(state, reqRecord, caller),
     ...(donorAddressPrivate !== undefined ? { donorAddressPrivate } : {}),
     ...(donorLat !== undefined ? { donorLat } : {}),
     ...(donorLng !== undefined ? { donorLng } : {}),
@@ -261,6 +264,12 @@ export function registerCustodyRoutes(app: Express, store: LocalStore) {
     if (reqRecord.status !== 'accepted') {
       return fail(res, 409, `Cannot verify pickup while status is '${reqRecord.status}'.`);
     }
+    // Cedar: the volunteer on the trip, with a photo of the item taken at the door.
+    const pickupGate = authorize(state, caller, 'VerifyPickup', {
+      trip: reqRecord,
+      context: { photoTaken: Boolean(reqRecord.trip?.pickup?.photoKey) },
+    });
+    if (!pickupGate.allowed) return fail(res, 403, pickupGate.message, { rule: pickupGate.rule });
     if (reqRecord.attempts >= MAX_CUSTODY_ATTEMPTS) {
       return fail(res, 423, 'Maximum 5 verification attempts reached. Contact the organisation to reset or reassign.', {
         locked: true,
@@ -297,11 +306,12 @@ export function registerCustodyRoutes(app: Express, store: LocalStore) {
     reqRecord.status = 'picked_up';
     reqRecord.attempts = 0;
     reqRecord.pickupDeadline = undefined;
+    const pickupRecord = recordHandoff(store, reqRecord, 'pickup', parsed.data.position, caller.name);
     reqRecord.timeline.push({
       status: 'picked_up',
       at: new Date().toISOString(),
       actorRole: 'volunteer',
-      note: 'Volunteer confirmed pickup from donor using pickup code.',
+      note: `Volunteer confirmed pickup from donor using pickup code.${handoffNote(pickupRecord)}`,
     });
     store.save();
     notify(store, [reqRecord.donorId, state.organisations.find((o) => o.id === reqRecord.orgId)?.ownerId], { kind: 'picked_up', title: `${caller.name} collected the item`, body: 'It is on its way to the home.', link: `/requests/${reqRecord.id}` });
@@ -335,6 +345,11 @@ export function registerCustodyRoutes(app: Express, store: LocalStore) {
       if (reqRecord.status !== 'picked_up') {
         return fail(res, 409, `Verify the pickup code first (current status: '${reqRecord.status}').`);
       }
+      const dropGate = authorize(state, caller, 'VerifyDelivery', {
+        trip: reqRecord,
+        context: { photoTaken: Boolean(reqRecord.trip?.delivery?.photoKey) },
+      });
+      if (!dropGate.allowed) return fail(res, 403, dropGate.message, { rule: dropGate.rule });
       actorRole = 'volunteer';
     } else {
       if (reqRecord.donorId !== caller.id) {
@@ -379,7 +394,13 @@ export function registerCustodyRoutes(app: Express, store: LocalStore) {
       );
     }
 
+    const dropRecord = actorRole === 'volunteer' ? recordHandoff(store, reqRecord, 'delivery', parsed.data.position, caller.name) : undefined;
     completeDelivery(state, reqRecord, actorRole);
+    if (dropRecord) {
+      const last = reqRecord.timeline[reqRecord.timeline.length - 1];
+      if (last?.status === 'delivered') last.note = `${last.note ?? 'Delivered.'}${handoffNote(dropRecord)}`;
+    }
+    endTrip(store, reqRecord, 'delivered');
     store.save();
     notify(store, [reqRecord.donorId, reqRecord.volunteerId, state.organisations.find((o) => o.id === reqRecord.orgId)?.ownerId], { kind: 'delivered', title: 'Delivered. Thank you!', body: 'The home received the item.', link: `/requests/${reqRecord.id}` }, { exclude: caller.id });
 

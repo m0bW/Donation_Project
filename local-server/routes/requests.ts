@@ -1,7 +1,7 @@
 import type { Express } from 'express';
 import { HYDERABAD_LOCALITIES } from '../../shared/constants';
 import { buildDeliveryFeed, canVolunteerAcceptDeliveries } from '../../shared/requests';
-import { reserveListingSchema, volunteerProfileSchema } from '../../shared/schemas';
+import { claimPickupSchema, reserveListingSchema, volunteerProfileSchema } from '../../shared/schemas';
 import { type AuthenticatedRequest, requireAuth, requireRole, sanitizeUser } from '../auth';
 import {
   AtomicHttpError,
@@ -11,6 +11,7 @@ import {
 } from '../requests';
 import { authorize } from '../../shared/server/policy';
 import type { LocalStore } from '../store';
+import { startTrip } from '../tracking';
 import { checkApprovedOrgOwner } from './needs';
 
 export interface RequestRouteOptions {
@@ -155,8 +156,12 @@ export function registerRequestRoutes(app: Express, store: LocalStore, options: 
   });
 
   app.post('/api/requests/:id/accept', requireRole('volunteer'), async (req: AuthenticatedRequest, res) => {
-    // Cedar: email confirmed, photo ID seen in person by a partner home, and the new-volunteer limit.
-    const decision = authorize(store.getState(), req.currentUser!, 'ClaimPickup');
+    // Cedar: email confirmed, photo ID seen in person by a partner home, the new-volunteer limit,
+    // consent to share live location, and no pile of unresolved trip warnings.
+    const consent = claimPickupSchema.safeParse(req.body ?? {});
+    const decision = authorize(store.getState(), req.currentUser!, 'ClaimPickup', {
+      context: { locationConsent: consent.success && consent.data.locationConsent === true },
+    });
     if (!decision.allowed) {
       res.status(403).json({ error: decision.message, rule: decision.rule });
       return;
@@ -169,6 +174,17 @@ export function registerRequestRoutes(app: Express, store: LocalStore, options: 
         artificialDelayMs: options.atomicDelayMs,
         pickupTimeoutMinutes: options.pickupTimeoutMinutes,
       });
+      const claimed = store.getState().requests.find((r) => r.id === String(req.params.id));
+      if (claimed) {
+        startTrip(claimed, req.currentUser!.id);
+        claimed.timeline.push({
+          status: 'trip_started',
+          at: claimed.trip!.startedAt,
+          actorRole: 'volunteer',
+          note: 'Volunteer agreed to share live location until delivery.',
+        });
+        store.save();
+      }
       res.json(detail);
     } catch (err) {
       if (err instanceof AtomicHttpError) {

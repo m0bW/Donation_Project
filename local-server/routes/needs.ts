@@ -120,7 +120,7 @@ export function registerNeedRoutes(app: Express, store: LocalStore, ai: AiProvid
 
     const banned = containsProhibitedContent(parsed.data.sentence);
     if (banned) {
-      return fail(res, 400, `SevaSetu only handles items — not money, cooked food or medicines ("${banned}").`);
+      return fail(res, 400, `Cape of Care only handles items — not money, cooked food or medicines ("${banned}").`);
     }
     if (findGovernmentId(parsed.data.sentence)) {
       return fail(res, 400, 'Remove ID numbers from the sentence.');

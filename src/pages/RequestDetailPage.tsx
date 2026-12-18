@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, MapPin, Truck, UserCheck } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import type { CustodyCodesResponse, Message, RequestDetailView } from '../../shared/types';
+import type { CustodyCodesResponse, Message, RequestDetailView, TripView } from '../../shared/types';
 import { CustodyTimeline } from '../components/CustodyTimeline';
+import { LiveTripCard } from '../components/LiveTripCard';
+import { useTripSharing } from '../lib/useTripSharing';
 import { RequestChat } from '../components/RequestChat';
 import { Badge, Button, EmptyState, Notice, PageHeader, Panel, SetuBar, Spinner, inputClass } from '../components/ui';
 import { ReportButton } from '../components/chrome';
@@ -32,6 +34,18 @@ export function RequestDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(false);
+  const [demo, setDemo] = useState(false);
+
+  const setTrip = useCallback((trip: TripView) => setRequest((prev) => (prev ? { ...prev, trip } : prev)), []);
+
+  // The volunteer shares location from claim to delivery, only on this screen (or in the native app).
+  const sharingActive =
+    !!request && request.viewerRole === 'volunteer' && (request.status === 'accepted' || request.status === 'picked_up') && !!request.trip;
+  const sharing = useTripSharing(id, sharingActive, setTrip);
+
+  useEffect(() => {
+    api.health().then((h) => setDemo(Boolean(h.demo))).catch(() => setDemo(false));
+  }, []);
 
   const loadAll = useCallback(async () => {
     if (!id || !user) return;
@@ -87,6 +101,15 @@ export function RequestDetailPage() {
         source.addEventListener('request', () => {
           void loadAll();
         });
+        // Live position and phase, already filtered to what this viewer may see.
+        source.addEventListener('trip', (evt) => {
+          try {
+            const data = JSON.parse((evt as MessageEvent).data) as { trip: TripView };
+            setTrip(data.trip);
+          } catch {
+            // ignore malformed event
+          }
+        });
         source.onerror = () => {
           setLive(false);
           startFallback();
@@ -132,14 +155,15 @@ export function RequestDetailPage() {
   const badge = STATUS_BADGE[request.status];
 
   const handleVerifyPickup = async (code: string) => {
-    const res = await api.verifyPickupCode(request.id, code);
+    const res = await api.verifyPickupCode(request.id, code, await sharing.currentPosition());
     setRequest(res.request);
     const nextCodes = await api.getRequestCodes(request.id);
     setCodes(nextCodes);
   };
 
   const handleVerifyDelivery = async (code: string) => {
-    const res = await api.verifyDeliveryCode(request.id, code);
+    const position = request.viewerRole === 'volunteer' ? await sharing.currentPosition() : undefined;
+    const res = await api.verifyDeliveryCode(request.id, code, position);
     setRequest(res.request);
     const nextCodes = await api.getRequestCodes(request.id);
     setCodes(nextCodes);
@@ -174,6 +198,18 @@ export function RequestDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
         <div className="space-y-6">
+          {request.trip && (
+            <LiveTripCard
+              request={request}
+              trip={request.trip}
+              sharing={request.viewerRole === 'volunteer' ? sharing : undefined}
+              demo={demo}
+              onSimulate={async () => {
+                await api.simulateTrip(request.id);
+              }}
+            />
+          )}
+
           {/* Conditional Address Privacy Panel */}
           <Panel
             title={t('del.where')}
@@ -230,6 +266,7 @@ export function RequestDetailPage() {
             codes={codes}
             onVerifyPickup={handleVerifyPickup}
             onVerifyDelivery={handleVerifyDelivery}
+            onPhotoSaved={loadAll}
           />
 
           <ChangePlans request={request} isAdmin={user.roles.includes('admin')} onChanged={loadAll} />

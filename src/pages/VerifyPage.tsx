@@ -30,7 +30,7 @@ export function VerifyPage() {
           <p className="mt-4 flex items-start gap-3 text-[17px] text-ink-700">
             <CheckCircle2 className="mt-1 h-5 w-5 shrink-0 text-neem-600" aria-hidden />
             <span>
-              This is a genuine SevaSetu certificate for <strong>{result.hours} confirmed hours</strong> of volunteer service, issued{' '}
+              This is a genuine Cape of Care certificate for <strong>{result.hours} confirmed hours</strong> of volunteer service, issued{' '}
               {new Date(result.issuedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}. Hours are
               confirmed by the receiving homes.
             </span>
@@ -47,7 +47,7 @@ export function VerifyPage() {
         </>
       )}
       <p className="mt-8 text-[15px] text-ink-500">
-        <TextLink to="/donor">About SevaSetu</TextLink>
+        <TextLink to="/donor">About Cape of Care</TextLink>
       </p>
     </div>
   );

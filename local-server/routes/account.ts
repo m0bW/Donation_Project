@@ -26,7 +26,7 @@ export function issueEmailCode(store: LocalStore, user: User): string {
     attempts: 0,
   });
   store.save();
-  console.log(`[SevaSetu] Email code for ${user.email}: ${code}`);
+  console.log(`[Cape of Care] Email code for ${user.email}: ${code}`);
   return code;
 }
 const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
@@ -86,7 +86,7 @@ export function registerAccountRoutes(app: Express, store: LocalStore, options: 
       store.save();
       const link = `/reset-password?token=${token}`;
       // Local mode has no email: print the link for the tester (and return it in dev only).
-      console.log(`[SevaSetu] Password reset link for ${user.email}: http://localhost:5173${link}`);
+      console.log(`[Cape of Care] Password reset link for ${user.email}: http://localhost:5173${link}`);
       if (options.exposeDevResetLink) reply.devResetLink = link;
     }
     res.json(reply);

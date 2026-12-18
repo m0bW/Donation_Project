@@ -51,7 +51,7 @@ Shared across `src/`, `local-server/`, and `amplify/functions/`:
 - `local-server/auth.ts`:
   - HMAC-SHA256 signed local session cookies/bearer tokens + password hashing (`crypto.scryptSync`).
   - **Local Admin Bootstrap:**
-    - Pre-seeded local admin credential (`admin@sevasetu.local`) + dev-only quick-switch helper strictly gated by `NODE_ENV !== 'production' && RUNTIME_MODE === 'local'`.
+    - Pre-seeded local admin credential (`admin@capeofcare.local`) + dev-only quick-switch helper strictly gated by `NODE_ENV !== 'production' && RUNTIME_MODE === 'local'`.
     - Registration / `POST /api/auth/roles` **explicitly rejects `'admin'`** with `403 Forbidden` even in local mode, so security tests verify non-escalation!
 - `local-server/app.ts` & `local-server/index.ts`:
   - Express/Node HTTP server on `http://localhost:8787` exposing:

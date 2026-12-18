@@ -61,7 +61,7 @@ export function unwrap<T>(res: { data: T; errors?: { message: string }[] }, what
   return res.data;
 }
 
-export const MODERATION_TAG_KEY = 'sevasetu-moderation';
+export const MODERATION_TAG_KEY = 'capeofcare-moderation';
 export const MODERATION_TAG_PASSED = 'passed';
 export const LISTING_PHOTO_KEY = /^listings\/[^/]+\/[^/]+\.(jpe?g|png|webp)$/i;
 

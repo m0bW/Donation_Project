@@ -34,7 +34,7 @@ export async function buildCertificatePdf(cert: Certificate, origin: string) {
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(22);
-  doc.text('SevaSetu', 20, 22);
+  doc.text('Cape of Care', 20, 22);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
   doc.text('Hyderabad community giving and volunteering', 20, 29);
@@ -74,5 +74,5 @@ export async function buildCertificatePdf(cert: Certificate, origin: string) {
 
 export async function downloadCertificatePdf(cert: Certificate, origin = window.location.origin) {
   const doc = await buildCertificatePdf(cert, origin);
-  doc.save(`SevaSetu-certificate-${cert.id}.pdf`);
+  doc.save(`Cape-of-Care-certificate-${cert.id}.pdf`);
 }

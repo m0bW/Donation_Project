@@ -213,7 +213,38 @@ export const photoUploadSchema = z.object({
   dataBase64: z.string().min(1),
 });
 
+const latLng = { lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) };
+
+/** One position from the volunteer's phone. */
+export const tripPointSchema = z.object({
+  ...latLng,
+  accuracy: z.number().min(0).max(100_000).optional(),
+  speed: z.number().min(0).max(200).nullable().optional(),
+  heading: z.number().min(0).max(360).nullable().optional(),
+  at: z.string().datetime(),
+});
+
+/** Up to 20 points at once: the phone queues points while offline and sends them together. */
+export const locationBatchSchema = z.object({ points: z.array(tripPointSchema).min(1).max(20) });
+
+export const claimPickupSchema = z.object({ locationConsent: z.boolean().optional() });
+
+export const handoffPhotoSchema = z.object({
+  stage: z.enum(['pickup', 'delivery']),
+  fileName: z.string().trim().min(1).max(160),
+  mimeType: z.string().min(1),
+  dataBase64: z.string().min(1),
+});
+
+export const pinSchema = z.object({ ...latLng, source: z.enum(['geocode', 'manual']).default('manual') });
+
+export const geocodeSchema = z.object({ address: z.string().trim().min(4).max(300) });
+
+export const resolveTripFlagSchema = z.object({ resolution: z.string().trim().min(3).max(300) });
+
 export const verifyCodeSchema = z.object({
+  /** Where the phone was when the code was entered; recorded as evidence of the handoff. */
+  position: z.object({ ...latLng, accuracy: z.number().min(0).max(100_000).optional() }).optional(),
   code: z
     .string()
     .trim()

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FileText, RotateCcw, ShieldCheck } from 'lucide-react';
-import { PeopleTab, ReportsTab, StuckTab } from '../components/AdminTools';
+import { LiveTripsTab, PeopleTab, ReportsTab, StuckTab } from '../components/AdminTools';
 import type { PublicListing } from '../../shared/types';
 import { ListingCard } from '../components/cards';
 import { Badge, Button, CheckRow, EmptyState, Notice, PageHeader, Panel, cx, inputClass } from '../components/ui';
@@ -9,6 +9,7 @@ import { Badge, Button, CheckRow, EmptyState, Notice, PageHeader, Panel, cx, inp
 const TABS = [
   ['orgs', 'Organisations'],
   ['reports', 'Reports'],
+  ['live', 'Live deliveries'],
   ['handoffs', 'Stuck deliveries'],
   ['people', 'People'],
   ['items', 'Items'],
@@ -228,6 +229,7 @@ export function AdminPage() {
       </div>
 
       {tab === 'reports' && <ReportsTab onChanged={load} />}
+      {tab === 'live' && <LiveTripsTab />}
       {tab === 'handoffs' && <StuckTab />}
       {tab === 'people' && <PeopleTab />}
 

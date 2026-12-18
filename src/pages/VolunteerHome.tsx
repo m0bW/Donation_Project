@@ -11,6 +11,7 @@ import type { DeliveryFeedItem } from '../../shared/requests';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
 import { CertificatePanel, IdCheckPanel, PooledRouteSection, SessionsSection } from '../components/VolunteerPhase9';
 import { slotLabel } from '../components/cards';
+import { LocationConsentDialog } from '../components/LocationConsentDialog';
 import {
   Badge,
   Button,
@@ -177,6 +178,7 @@ export function VolunteerHome() {
   const [showAll, setShowAll] = useState(false);
   const [loadingFeed, setLoadingFeed] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [consentFor, setConsentFor] = useState<DeliveryFeedItem | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'warning'; text: string } | null>(null);
   const [volunteers, setVolunteers] = useState<VolunteerPublicSummary[]>([]);
 
@@ -208,11 +210,13 @@ export function VolunteerHome() {
       .catch(() => setVolunteers([]));
   }, [user?.id]);
 
+  // Claiming = agreeing to share live location until delivery, so the volunteer says yes first.
   const claim = async (requestId: string) => {
     setClaimingId(requestId);
     setMessage(null);
     try {
-      await api.acceptDeliveryRequest(requestId);
+      await api.acceptDeliveryRequest(requestId, true);
+      setConsentFor(null);
       navigate(`/requests/${requestId}`);
     } catch (err) {
       const conflict = err instanceof ApiError && err.status === 409;
@@ -220,6 +224,7 @@ export function VolunteerHome() {
         tone: conflict ? 'warning' : 'error',
         text: conflict ? 'Another volunteer claimed this pickup a moment ago. Here are the ones still open.' : err instanceof Error ? err.message : 'Could not claim.',
       });
+      setConsentFor(null);
       await loadFeed();
     } finally {
       setClaimingId(null);
@@ -228,6 +233,14 @@ export function VolunteerHome() {
 
   return (
     <>
+      {consentFor && (
+        <LocationConsentDialog
+          itemTitle={consentFor.listing.title}
+          busy={claimingId === consentFor.request.id}
+          onAgree={() => void claim(consentFor.request.id)}
+          onCancel={() => setConsentFor(null)}
+        />
+      )}
       <PageHeader
         title={t('vol.title')}
         description={t('vol.body')}
@@ -311,7 +324,7 @@ export function VolunteerHome() {
               ) : (
                 <ul className="space-y-3">
                   {feed.map((item) => (
-                    <FeedCard key={item.request.id} item={item} claiming={claimingId === item.request.id} onClaim={() => claim(item.request.id)} />
+                    <FeedCard key={item.request.id} item={item} claiming={claimingId === item.request.id} onClaim={() => setConsentFor(item)} />
                   ))}
                 </ul>
               )}

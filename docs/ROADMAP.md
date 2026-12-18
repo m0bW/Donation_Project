@@ -1,4 +1,4 @@
-# 48-Hour Hackathon Roadmap — SevaSetu
+# 48-Hour Hackathon Roadmap — Cape of Care
 
 Each phase is built as a working increment: **implement → run locally → run automated tests → commit → verify manually**.
 AWS resource creation is gated behind explicit user approval and an **AWS Budgets** alert.
