@@ -35,6 +35,7 @@ import {
   firstIssue,
   getCaller,
   operationName,
+  refuseSuspended,
   getDataClient,
   requireGroup,
   unwrap,
@@ -212,6 +213,7 @@ async function getVoiceTranscription(event: ResolverEvent, caller: Caller) {
 
 export const handler = async (event: ResolverEvent) => {
   const caller = getCaller(event);
+  await refuseSuspended(event);
   switch (operationName(event)) {
     case 'analyzeListingPhoto':
       return analyzeListingPhoto(event, caller);

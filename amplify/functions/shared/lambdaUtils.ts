@@ -47,6 +47,17 @@ export function getCaller(event: ResolverEvent): Caller {
   return { sub: identity.sub, username: identity.username, groups, ownerValue: `${identity.sub}::${identity.username}` };
 }
 
+/**
+ * Suspending someone stops new sign-ins, but a sign-in they already have stays valid for up to an hour.
+ * Checking here makes the suspension count straight away. Signed-out callers have nothing to check.
+ */
+export async function refuseSuspended(event: ResolverEvent, client?: DataClient): Promise<void> {
+  const sub = (event.identity as { sub?: string } | null)?.sub;
+  if (!sub) return;
+  const user = unwrap(await (client ?? (await getDataClient())).models.User.get({ id: sub }), 'Load user');
+  if (user?.suspended) throw new Error('This account is suspended. Contact the Cape of Care team.');
+}
+
 export function requireGroup(caller: Caller, group: string): void {
   if (!caller.groups.includes(group)) {
     throw new Error(`Forbidden: requires the ${group} role.`);
