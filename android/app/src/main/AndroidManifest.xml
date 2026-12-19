@@ -42,6 +42,13 @@
             tools:replace="android:exported" />
     </application>
 
+    <!-- Android 11+ hides the camera app otherwise, and "Take photo" would open the gallery. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Navigation, Radio, ShieldCheck, WifiOff } from 'lucide-react';
 import { FLAG_LABELS, formatKm } from '../../shared/geo';
 import type { RequestDetailView, TripPhase, TripView } from '../../shared/types';
+import { nativeLocation } from '../lib/nativeLocation';
 import type { SharingStatus } from '../lib/useTripSharing';
 import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n';
@@ -231,7 +232,7 @@ function SharingStatusLine({ sharing }: { sharing: TripSharingState }) {
           </span>
           {t('trip.share.on')}
         </p>
-        <p className="mt-1 text-ink-700">{t('trip.share.keepOpen')}</p>
+        {!nativeLocation() && <p className="mt-1 text-ink-700">{t('trip.share.keepOpen')}</p>}
         {sharing.queued > 1 && <p className="mt-1 text-ink-500">{t('trip.share.queued', { n: sharing.queued })}</p>}
       </div>
     );
