@@ -662,7 +662,7 @@ export const awsApi: Api = {
   homeTasks: async () => ({ tasks: await query<Result<'homeTasks'>['tasks']>('getHomeTasks') }),
   runTaskAction: async (_method, path, body) => runTask(path, (body ?? {}) as Record<string, unknown>),
   notifications: async () => {
-    const res = await query<Result<'notifications'>>('listNotifications');
+    const res = await query<Result<'notifications'>>('listMyNotifications');
     return { notifications: res.notifications.map(tidy), unreadCount: res.unreadCount };
   },
   markNotificationRead: async (id) => mutate('markNotificationsRead', { id: 'ID' }, { id }),
@@ -844,8 +844,8 @@ export const awsApi: Api = {
 
   // Reports and admin ---------------------------------------------------------------------------
   report: async (targetType, targetId, reason) =>
-    mutate<{ message: string }>('createReport', { targetType: 'String!', targetId: 'ID!', reason: 'String!' }, { targetType, targetId, reason }),
-  adminReports: async () => ({ reports: (await query<Result<'adminReports'>['reports']>('listReports')).map(tidy) }),
+    mutate<{ message: string }>('createReportSecure', { targetType: 'String!', targetId: 'ID!', reason: 'String!' }, { targetType, targetId, reason }),
+  adminReports: async () => ({ reports: (await query<Result<'adminReports'>['reports']>('listReportsView')).map(tidy) }),
   resolveReport: async (id, action) => mutate('resolveReport', { id: 'ID!', action: 'String!' }, { id, action }),
   adminUsers: async (q) => ({ users: await query<Result<'adminUsers'>['users']>('listUsersAdmin', { q: 'String' }, { q }) }),
   suspendUser: async (id, suspended) => mutate('suspendUser', { id: 'ID!', suspended: 'Boolean!' }, { id, suspended }),
@@ -859,7 +859,7 @@ export const awsApi: Api = {
   // Volunteering --------------------------------------------------------------------------------
   updateVolunteerProfile: async (payload) => {
     const res = await mutate<{ refreshTokens?: boolean }>(
-      'updateVolunteerProfile',
+      'saveVolunteerProfile',
       {
         area: 'String!',
         helpTypes: '[String]!',
@@ -877,16 +877,16 @@ export const awsApi: Api = {
 
   listVolunteers: async () => ({ volunteers: [] }),
 
-  listSessions: async (scope) => ({ sessions: (await query<Result<'listSessions'>['sessions']>('listSessions', { scope: 'String' }, { scope })).map(tidy) }),
+  listSessions: async (scope) => ({ sessions: (await query<Result<'listSessions'>['sessions']>('listSessionsView', { scope: 'String' }, { scope })).map(tidy) }),
   createSession: async (payload) => ({
     session: await mutate<Result<'createSession'>['session']>(
-      'createSession',
+      'createSessionSecure',
       { orgId: 'ID!', title: 'String!', description: 'String', skills: '[String]', startsAt: 'String!', hours: 'Float!', seats: 'Int!' },
       payload,
     ),
   }),
   requestApproval: async (orgId) => ({ approval: await mutate<Result<'requestApproval'>['approval']>('requestVolunteerApproval', { orgId: 'ID!' }, { orgId }) }),
-  listApprovals: async () => ({ approvals: (await query<Result<'listApprovals'>['approvals']>('listVolunteerApprovals')).map(tidy) }),
+  listApprovals: async () => ({ approvals: (await query<Result<'listApprovals'>['approvals']>('listVolunteerApprovalsView')).map(tidy) }),
   reviewApproval: async (id, status, idSeen = false) => ({
     approval: await mutate<Result<'reviewApproval'>['approval']>('reviewVolunteerApproval', { id: 'ID!', status: 'String!', idSeen: 'Boolean' }, { id, status, idSeen }),
   }),

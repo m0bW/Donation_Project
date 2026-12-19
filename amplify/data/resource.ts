@@ -433,7 +433,7 @@ const schema = a
       .handler(a.handler.function(secureApi)),
 
     // --- Flows 4 & 5: matching, enrolment, atomic reservation and claims ---------------
-    updateVolunteerProfile: a
+    saveVolunteerProfile: a
       .mutation()
       .arguments({
         area: a.string().required(),
@@ -489,7 +489,7 @@ const schema = a
       .handler(a.handler.function(aiAssist)),
 
     // --- Flow 9: sessions, approvals, bookings, certificates, pooled routes --------------
-    createSession: a
+    createSessionSecure: a
       .mutation()
       .arguments({
         orgId: a.id().required(),
@@ -504,7 +504,7 @@ const schema = a
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),
 
-    listSessions: a
+    listSessionsView: a
       .query()
       .arguments({ scope: a.string() })
       .returns(a.json())
@@ -552,7 +552,7 @@ const schema = a
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),
 
-    listVolunteerApprovals: a
+    listVolunteerApprovalsView: a
       .query()
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
@@ -578,7 +578,7 @@ const schema = a
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),
 
-    listNotifications: a
+    listMyNotifications: a
       .query()
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
@@ -660,14 +660,14 @@ const schema = a
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),
 
-    createReport: a
+    createReportSecure: a
       .mutation()
       .arguments({ targetType: a.string().required(), targetId: a.id().required(), reason: a.string().required() })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),
 
-    listReports: a
+    listReportsView: a
       .query()
       .returns(a.json())
       .authorization((allow) => [allow.group('admin')])

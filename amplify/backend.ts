@@ -217,7 +217,9 @@ timeoutLambda.addToRolePolicy(new PolicyStatement({ actions: ['geo:BatchDeleteGe
 const eventsLambda = backend.tripEvents.resources.lambda;
 backend.tripEvents.addEnvironment('REQUEST_TABLE', tables['Request'].tableName);
 tables['Request'].grantReadWriteData(eventsLambda);
-new Rule(trackingStack, 'TripGeofenceEnter', {
+// The rule lives beside its Lambda in the data stack. In the tracking stack it would make the two stacks
+// depend on each other, and CloudFormation refuses to deploy that.
+new Rule(Stack.of(eventsLambda), 'TripGeofenceEnter', {
   description: 'Cape of Care: a volunteer entered a pickup or drop-off circle.',
   eventPattern: {
     source: ['aws.geo'],
