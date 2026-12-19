@@ -2,8 +2,9 @@
  * Street maps (Amazon Location tiles drawn by MapLibre), used by the live delivery map, the route and the pin.
  * Without a key, or when the map cannot load, those components show a simple drawing instead.
  */
-// The `?worker&url` import bundles MapLibre's worker into our own files; it cannot find the worker by itself.
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+// MapLibre cannot find its background worker once the site is bundled, so ship the file and say where it is.
+// Copy it untouched (`?url`, not `?worker`): bundling it again breaks it, and maps stay blank.
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 
 const KEY = (import.meta.env.VITE_LOCATION_API_KEY as string | undefined) || '';
 const REGION = (import.meta.env.VITE_AWS_REGION as string | undefined) || 'ap-south-1';
