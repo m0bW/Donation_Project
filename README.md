@@ -56,7 +56,7 @@ Open http://localhost:5173. The first start fills the app with sample homes, nee
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website (port 5173) and the local API (port 8787) |
-| `npm test` | Runs the 118 automated tests |
+| `npm test` | Runs the 121 automated tests |
 | `npm run typecheck` | Checks the types of the app and the AWS backend |
 | `npm run build` | Builds the website into `dist/` |
 
