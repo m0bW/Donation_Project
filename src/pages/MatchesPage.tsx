@@ -164,7 +164,7 @@ export function MatchesPage() {
         description="Items within reach of a home's need, in the same category, ranked with a one-line reason. If the AI is slow or unavailable, the nearest items come first."
       />
 
-      <div className="grid gap-8 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-12">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-12">
         {/* Controls */}
         <aside className="space-y-6 lg:sticky lg:top-28 lg:self-start">
           <div role="tablist" aria-label="Match direction" className="flex gap-6 border-b border-wash-300">

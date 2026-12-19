@@ -110,7 +110,7 @@ export function HomePage() {
   ].filter(Boolean) as { to: string; label: string }[];
 
   return (
-    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <div className="grid grid-cols-1 gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <section aria-labelledby="home-title" className="min-w-0">
         <h1 id="home-title" className="type-display text-[2.25rem] sm:text-5xl">
           {t(greetingKey(), { name: user.name.split(' ')[0] })}

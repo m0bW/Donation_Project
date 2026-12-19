@@ -254,7 +254,7 @@ export function VolunteerHome() {
         description={t('vol.body')}
       />
 
-      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[20rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-x-12 gap-y-10 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <aside className="space-y-8 lg:sticky lg:top-28 lg:self-start">
           {!user ? (
             <Panel title="Join as a volunteer">

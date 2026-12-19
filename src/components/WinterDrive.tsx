@@ -80,7 +80,7 @@ export function WinterDrive({
 
   return (
     <section className={cx('relative overflow-hidden bg-neel-800 text-white', className)} aria-labelledby="winter-drive-title">
-      <div className="mx-auto grid max-w-[1200px] items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,1fr)_12rem] lg:px-8 lg:py-16">
+      <div className="mx-auto grid grid-cols-1 max-w-[1200px] items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,1fr)_12rem] lg:px-8 lg:py-16">
         <div className="max-w-2xl">
           <h2 id="winter-drive-title" className="type-display text-[2rem] !text-white leading-[1.05] sm:text-[2.6rem]">
             {t('winter.title')}

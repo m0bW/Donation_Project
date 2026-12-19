@@ -2,46 +2,56 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crosshair, MapPin, Search, ShieldCheck } from 'lucide-react';
 import type { GeoPin } from '../../shared/types';
 import { api } from '../lib/api';
+import { HAS_MAP_KEY, MAP_STYLE, loadMapLibre, watchMap } from '../lib/maps';
 import { useT } from '../i18n';
 import { LiveMap } from './LiveMap';
 import { Button, Notice, Panel, inputClass } from './ui';
 
-const LOCATION_KEY = (import.meta.env.VITE_LOCATION_API_KEY as string | undefined) || '';
-const REGION = (import.meta.env.VITE_AWS_REGION as string | undefined) || 'ap-south-1';
 const NUDGE_M = 25;
 
 type Spot = { lat: number; lng: number; source: 'geocode' | 'manual' };
 
 /** Drag-the-pin map on Amazon Location tiles (when a key is set). */
-function DraggableMap({ spot, onMove }: { spot: Spot; onMove: (s: Spot) => void }) {
+function DraggableMap({ spot, onMove, onFail }: { spot: Spot; onMove: (s: Spot) => void; onFail: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const marker = useRef<any>(null);
+  const mapRef = useRef<any>(null);
   const onMoveRef = useRef(onMove);
   onMoveRef.current = onMove;
   useEffect(() => {
     let map: any;
+    let cancelled = false;
+    let stopWatching: (() => void) | undefined;
     (async () => {
-      const ml = await import('maplibre-gl');
-      await import('maplibre-gl/dist/maplibre-gl.css');
-      if (!ref.current) return;
+      const ml = await loadMapLibre();
+      if (cancelled || !ref.current) return;
       map = new ml.Map({
         container: ref.current,
-        style: `https://maps.geo.${REGION}.amazonaws.com/v2/styles/Standard/descriptor?key=${LOCATION_KEY}&color-scheme=Light`,
+        style: MAP_STYLE,
         center: [spot.lng, spot.lat],
         zoom: 16,
       });
+      mapRef.current = map;
+      stopWatching = watchMap(map, onFail);
       marker.current = new ml.Marker({ draggable: true, color: '#24337a' }).setLngLat([spot.lng, spot.lat]).addTo(map);
       marker.current.on('dragend', () => {
         const p = marker.current.getLngLat();
         onMoveRef.current({ lat: p.lat, lng: p.lng, source: 'manual' });
       });
-    })().catch(() => undefined);
-    return () => map?.remove();
+    })().catch(onFail);
+    return () => {
+      cancelled = true;
+      stopWatching?.();
+      map?.remove();
+    };
     // The map is created once; later moves go through the marker.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     marker.current?.setLngLat([spot.lng, spot.lat]);
+    // "Find from address" and "Use where I am now" can land outside the visible map: follow the pin there.
+    const map = mapRef.current;
+    if (map && !map.getBounds().contains([spot.lng, spot.lat])) map.jumpTo({ center: [spot.lng, spot.lat] });
   }, [spot.lat, spot.lng]);
   return <div ref={ref} className="h-64 w-full overflow-hidden rounded-[var(--radius-control)] bg-wash-100" aria-label="Drag the pin to your gate" />;
 }
@@ -70,6 +80,7 @@ export function PinPicker({
   const [query, setQuery] = useState(address ?? '');
   const [saved, setSaved] = useState<GeoPin | undefined>(pin);
   const [rough, setRough] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
   const [busy, setBusy] = useState<'here' | 'find' | 'save' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const changed = !saved || Math.abs(saved.lat - spot.lat) > 1e-6 || Math.abs(saved.lng - spot.lng) > 1e-6;
@@ -151,8 +162,8 @@ export function PinPicker({
           <Crosshair className="h-4 w-4" aria-hidden /> {t('pin.useHere')}
         </Button>
 
-        {LOCATION_KEY ? (
-          <DraggableMap spot={spot} onMove={setSpot} />
+        {HAS_MAP_KEY && !mapFailed ? (
+          <DraggableMap spot={spot} onMove={setSpot} onFail={() => setMapFailed(true)} />
         ) : (
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <LiveMap

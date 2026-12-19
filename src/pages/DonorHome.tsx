@@ -104,7 +104,7 @@ export function DonorHome() {
   );
 
   return (
-    <div className="grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid grid-cols-1 gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-12">
         {/* Hero: the real, current shortfall */}
         <section aria-labelledby="hero-title">

@@ -197,7 +197,7 @@ function AccountView() {
         title={user.name}
         description={`${user.email}. ${user.area}, Hyderabad.`}
       />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
         <Panel title="What you do on Cape of Care" description="Turn roles on or off. Admin access can't be self-assigned.">
           {isAdmin ? (
             <Notice tone="info" title="Admin account">Admin roles are managed by the platform team.</Notice>
@@ -317,7 +317,7 @@ export function AuthPage() {
   };
 
   return (
-    <div className="grid overflow-hidden rounded-[var(--radius-card)] bg-white lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+    <div className="grid grid-cols-1 overflow-hidden rounded-[var(--radius-card)] bg-white lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="hidden flex-col justify-between gap-10 bg-neel-600 p-10 text-white lg:flex">
         <div>
           <h1 className="type-display text-[2.75rem] text-white">A bridge from your shelf to a child's hands.</h1>

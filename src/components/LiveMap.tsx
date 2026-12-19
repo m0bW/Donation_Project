@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TripPoint } from '../../shared/types';
+import { HAS_MAP_KEY, MAP_STYLE, loadMapLibre, watchMap } from '../lib/maps';
 
 /**
  * The live delivery map. With VITE_LOCATION_API_KEY it renders Amazon Location tiles through MapLibre
  * and moves the volunteer marker smoothly between updates. Without a key it draws the same picture as a
  * schematic, so local testing and weak connections still show where things are.
  */
-const LOCATION_KEY = (import.meta.env.VITE_LOCATION_API_KEY as string | undefined) || '';
-const REGION = (import.meta.env.VITE_AWS_REGION as string | undefined) || 'ap-south-1';
 
 export interface LiveMapProps {
   pickup?: { lat: number; lng: number; confirmed: boolean };
@@ -85,6 +84,8 @@ function LocationMap(props: LiveMapProps & { onFail: () => void }) {
   const { pickup, drop, position, trail, onFail } = props;
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<{ map: any; rider?: any; ml: any } | null>(null);
+  // Counts the maps created, so the volunteer's marker is added as soon as one exists.
+  const [mapCount, setMapCount] = useState(0);
   const bounds = useMemo(
     () => [pickup, drop, position, ...(trail ?? [])].filter(Boolean).map((p) => [p!.lng, p!.lat] as [number, number]),
     // Re-fit only when the stops change, not on every move.
@@ -94,19 +95,20 @@ function LocationMap(props: LiveMapProps & { onFail: () => void }) {
 
   useEffect(() => {
     let cancelled = false;
+    let stopWatching: (() => void) | undefined;
     (async () => {
       try {
-        const ml = await import('maplibre-gl');
-        await import('maplibre-gl/dist/maplibre-gl.css');
+        const ml = await loadMapLibre();
         if (cancelled || !ref.current || !bounds.length) return;
         const map = new ml.Map({
           container: ref.current,
-          style: `https://maps.geo.${REGION}.amazonaws.com/v2/styles/Standard/descriptor?key=${LOCATION_KEY}&color-scheme=Light`,
+          style: MAP_STYLE,
           bounds: bounds.reduce((b, c) => b.extend(c), new ml.LngLatBounds(bounds[0], bounds[0])),
           fitBoundsOptions: { padding: 48, maxZoom: 16 },
         });
         mapRef.current = { map, ml };
-        map.on('error', () => onFail());
+        stopWatching = watchMap(map, onFail);
+        setMapCount((n) => n + 1);
         map.on('load', () => {
           const pin = (p: { lat: number; lng: number }, color: string) => {
             const el = document.createElement('div');
@@ -126,23 +128,29 @@ function LocationMap(props: LiveMapProps & { onFail: () => void }) {
     })();
     return () => {
       cancelled = true;
+      stopWatching?.();
       mapRef.current?.map.remove();
       mapRef.current = null;
     };
   }, [bounds, onFail]);
 
-  // Move the rider marker; MapLibre markers are DOM nodes, so a CSS transition animates the move.
+  // Move the rider marker; MapLibre markers are DOM nodes, so a CSS transition animates the move. The transition
+  // is on only during a move: left on, the marker would drift behind when someone drags or zooms the map.
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !position) return;
     if (!m.rider) {
       const el = document.createElement('div');
-      el.style.cssText = `width:18px;height:18px;border-radius:9999px;background:${COLORS.rider};border:3px solid #fff;box-shadow:0 0 0 6px rgba(36,51,122,.2);transition:transform 1.8s linear`;
+      el.style.cssText = `width:18px;height:18px;border-radius:9999px;background:${COLORS.rider};border:3px solid #fff;box-shadow:0 0 0 6px rgba(36,51,122,.2)`;
       m.rider = new m.ml.Marker({ element: el }).setLngLat([position.lng, position.lat]).addTo(m.map);
     } else {
+      const el = m.rider.getElement() as HTMLElement;
+      el.style.transition = 'transform 1.8s linear';
       m.rider.setLngLat([position.lng, position.lat]);
+      const done = setTimeout(() => (el.style.transition = ''), 1900);
+      return () => clearTimeout(done);
     }
-  }, [position?.lat, position?.lng]);
+  }, [position?.lat, position?.lng, mapCount]);
 
   return <div ref={ref} className="h-72 w-full overflow-hidden rounded-[var(--radius-control)] bg-wash-100" aria-label={props.label ?? 'Map of the delivery'} />;
 }
@@ -150,5 +158,5 @@ function LocationMap(props: LiveMapProps & { onFail: () => void }) {
 export function LiveMap(props: LiveMapProps) {
   const [failed, setFailed] = useState(false);
   const onFail = useMemo(() => () => setFailed(true), []);
-  return LOCATION_KEY && !failed ? <LocationMap {...props} onFail={onFail} /> : <Schematic {...props} />;
+  return HAS_MAP_KEY && !failed ? <LocationMap {...props} onFail={onFail} /> : <Schematic {...props} />;
 }

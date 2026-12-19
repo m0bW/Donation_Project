@@ -31,7 +31,7 @@ export function PooledRouteSection() {
       title={t('vol.trip')}
       description={`${data.requestCount} pickups in one trip: collect everything first, then drop off. About ${route.totalKm} km and ${route.estimatedMinutes} minutes${route.source === 'amazon-location' ? ' by road (Amazon Location)' : ' (estimate)'}.`}
     >
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <RouteMap start={start} stops={route.stops} />
         <ol className="space-y-3">
           {route.stops.map((s) => (

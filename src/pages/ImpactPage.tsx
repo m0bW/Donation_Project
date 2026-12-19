@@ -93,7 +93,7 @@ export function ImpactPage() {
       {loading && !summary ? (
         <Spinner label="Calculating impact across Hyderabad…" />
       ) : summary && totals ? (
-        <div className="grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="min-w-0 space-y-10">
             {summary.includesDemoData && (
               <Notice tone="info" title="Includes Hyderabad demo data">
