@@ -13,6 +13,12 @@ export * from './api.local';
 export const RUNTIME_MODE: 'local' | 'aws' = import.meta.env.VITE_RUNTIME_MODE === 'aws' ? 'aws' : 'local';
 const IS_AWS = import.meta.env.VITE_RUNTIME_MODE === 'aws';
 
+/**
+ * The AI drafts (Bedrock) and "Speak the need" (Transcribe) are built, but the live site's AWS account cannot
+ * use them yet. The screens say so until the site is built with VITE_AWS_PAID_PLAN=true.
+ */
+export const NEEDS_AWS_UPGRADE = IS_AWS && import.meta.env.VITE_AWS_PAID_PLAN !== 'true';
+
 export const api = IS_AWS ? awsApi : localApi;
 
 /** Something that says "this browser has a session" (a token locally, a marker on AWS). */

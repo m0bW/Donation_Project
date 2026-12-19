@@ -1,0 +1,93 @@
+name: Test and deploy
+
+# Every pull request is tested. Every push to main is tested, then deployed to AWS (Mumbai).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Not `npm ci`: two Amplify packages ship an incomplete dependency list that it rejects.
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    # One deploy at a time; never cancel one halfway through.
+    concurrency:
+      group: deploy-main
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # lets AWS check that this run comes from this repository's main branch
+    env:
+      APP_ID: ${{ vars.AMPLIFY_APP_ID }}
+      SITE_URL: https://main.${{ vars.AMPLIFY_APP_ID }}.amplifyapp.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --no-audit --no-fund
+
+      # No AWS keys are stored in GitHub: AWS gives this run a temporary sign-in.
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Deploy the backend
+        run: npx ampx pipeline-deploy --branch main --app-id "$APP_ID"
+        env:
+          PUBLIC_SITE_URL: ${{ env.SITE_URL }}
+          ALERT_FROM_EMAIL: ${{ vars.ALERT_FROM_EMAIL }}
+
+      - name: Build the website
+        run: |
+          cp amplify_outputs.json public/amplify_outputs.json
+          npm run build
+        env:
+          VITE_RUNTIME_MODE: aws
+          VITE_AWS_PAID_PLAN: ${{ vars.AWS_PAID_PLAN }}
+          VITE_LOCATION_API_KEY: ${{ vars.LOCATION_API_KEY }}
+
+      - name: Publish the website
+        run: |
+          (cd dist && zip -qr ../site.zip .)
+          aws amplify create-deployment --app-id "$APP_ID" --branch-name main > deployment.json
+          job=$(jq -r .jobId deployment.json)
+          curl -fsS --retry 5 -T site.zip "$(jq -r .zipUploadUrl deployment.json)"
+          aws amplify start-deployment --app-id "$APP_ID" --branch-name main --job-id "$job" > /dev/null
+          for _ in $(seq 60); do
+            status=$(aws amplify get-job --app-id "$APP_ID" --branch-name main --job-id "$job" --query job.summary.status --output text)
+            case "$status" in SUCCEED) break ;; FAILED | CANCELLED) echo "Publish $status"; exit 1 ;; esac
+            sleep 5
+          done
+          test "$status" = SUCCEED
+
+      - name: Check the live site
+        run: |
+          curl -fsS --retry 5 --retry-all-errors "$SITE_URL/needs" | grep -q '<div id="root">'
+          url=$(jq -r .data.url amplify_outputs.json)
+          key=$(jq -r .data.api_key amplify_outputs.json)
+          curl -fsS --retry 5 "$url" -H "x-api-key: $key" -H 'Content-Type: application/json' \
+            -d '{"query":"{ getImpactSummary }"}' | jq -e '.errors | not'

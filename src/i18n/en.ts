@@ -330,6 +330,8 @@ export const en = {
   "trust.someFlags": "{n} trip warning(s) waiting for an admin. Three pause new pickups.",
   "trust.underReview": "{n} trip warnings are waiting for an admin, so new pickups are paused until they look",
   "vol.urgentEmails": "Email me when a home near me posts an urgent need. You can turn this off any time.",
+  "upgrade.ai": "AI help is built and ready, but it needs an upgraded (paid) AWS account. Until then, fill in the details yourself.",
+  "upgrade.voice": "Speaking a need is built and ready, but it needs the paid AWS plan. Until then, type the need.",
   "voice.speak": "Speak the need",
   "voice.stop": "Stop",
   "voice.language": "Language",

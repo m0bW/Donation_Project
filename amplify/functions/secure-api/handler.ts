@@ -37,6 +37,7 @@ import {
   firstIssue,
   getCaller,
   operationName,
+  refuseSuspended,
   getDataClient,
   jsonArg,
   requireGroup,
@@ -463,7 +464,7 @@ async function createListingSecure(event: ResolverEvent, caller: Caller) {
       id: listing.id,
       listingId: listing.id,
       owner: caller.ownerValue,
-      addressPrivate: parsed.data.addressPrivate,
+      addressPrivate: parsed.data.addressPrivate || user.addressPrivate,
       lat: user.lat,
       lng: user.lng,
     }),
@@ -795,6 +796,7 @@ async function getImpactSummary(event: ResolverEvent) {
 }
 
 export const handler = async (event: ResolverEvent) => {
+  await refuseSuspended(event);
   switch (operationName(event)) {
     case 'verifyCertificate':
       return verifyCertificate(event);
