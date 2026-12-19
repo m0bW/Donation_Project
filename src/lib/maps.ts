@@ -21,6 +21,7 @@ export async function loadMapLibre() {
 
 /**
  * Calls onFail when the map never appears: an error before its first full draw, or 15 seconds without one.
+ * Browsers pause drawing while the page is hidden (someone switched apps), so that time does not count.
  * Later errors, such as one missing tile on a weak connection, leave a working map alone.
  */
 export function watchMap(map: { on: (event: 'load' | 'error', fn: () => void) => unknown }, onFail: () => void): () => void {
@@ -31,7 +32,11 @@ export function watchMap(map: { on: (event: 'load' | 'error', fn: () => void) =>
     clearTimeout(timer);
     if (failed) onFail();
   };
-  const timer = setTimeout(() => settle(true), 15_000);
+  const giveUp = () => {
+    if (document.hidden) timer = setTimeout(giveUp, 15_000);
+    else settle(true);
+  };
+  let timer = setTimeout(giveUp, 15_000);
   map.on('load', () => settle(false));
   map.on('error', () => settle(true));
   return () => settle(false);
