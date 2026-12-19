@@ -59,7 +59,7 @@ jobs:
         run: npx ampx pipeline-deploy --branch main --app-id "$APP_ID"
         env:
           PUBLIC_SITE_URL: ${{ env.SITE_URL }}
-          ALERT_FROM_EMAIL: ${{ vars.ALERT_FROM_EMAIL }}
+          ALERT_FROM_EMAIL: ${{ secrets.ALERT_FROM_EMAIL }}
 
       - name: Build the website
         run: |
