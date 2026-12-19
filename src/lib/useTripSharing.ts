@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TripPoint, TripView } from '../../shared/types';
 import { api } from './api';
+import { IS_DEMO } from './demo';
 import { nativeLocation } from './nativeLocation';
 
 /**
@@ -42,7 +43,13 @@ function metres(a: TripPoint, b: TripPoint) {
   return 2 * r * Math.asin(Math.sqrt(h));
 }
 
-export function useTripSharing(requestId: string | undefined, active: boolean, onTrip?: (trip: TripView) => void) {
+export function useTripSharing(
+  requestId: string | undefined,
+  active: boolean,
+  onTrip?: (trip: TripView) => void,
+  /** The demo drives a pretend phone; the visitor's own location is never asked for. */
+  demoPosition?: { lat: number; lng: number; accuracy?: number },
+) {
   const [status, setStatus] = useState<SharingStatus>('idle');
   const [lastSentAt, setLastSentAt] = useState<string | null>(null);
   const [queued, setQueued] = useState(0);
@@ -102,6 +109,7 @@ export function useTripSharing(requestId: string | undefined, active: boolean, o
 
   const start = useCallback(async () => {
     if (!requestId) return;
+    if (IS_DEMO) return setStatus('sharing');
     setStatus('starting');
     queue.current = readQueue(requestId);
     setQueued(queue.current.length);
@@ -169,6 +177,7 @@ export function useTripSharing(requestId: string | undefined, active: boolean, o
 
   /** Where the phone is now, for the handoff check. Falls back to a fresh fix if nothing came in yet. */
   const currentPosition = useCallback(async (): Promise<{ lat: number; lng: number; accuracy?: number } | undefined> => {
+    if (IS_DEMO) return demoPosition;
     const fresh = latest.current && Date.now() - Date.parse(latest.current.at) < 60_000 ? latest.current : null;
     if (fresh) return { lat: fresh.lat, lng: fresh.lng, accuracy: fresh.accuracy };
     if (!('geolocation' in navigator)) return undefined;
@@ -179,7 +188,7 @@ export function useTripSharing(requestId: string | undefined, active: boolean, o
         { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
       );
     });
-  }, []);
+  }, [demoPosition]);
 
   return { status, lastSentAt, queued, hidden, start, currentPosition };
 }

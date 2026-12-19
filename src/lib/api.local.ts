@@ -62,6 +62,12 @@ export class ApiError extends Error {
   }
 }
 
+/** How requests leave the page. The demo answers them in the browser instead (src/demo/server.ts). */
+export const transport = {
+  fetch: (path: string, init: RequestInit): Promise<Response> => fetch(path, init),
+  openStream: (path: string): EventSource => new EventSource(path),
+};
+
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getLocalToken();
   const headers = new Headers(init.headers);
@@ -72,7 +78,7 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(path, { ...init, headers });
+  const res = await transport.fetch(path, { ...init, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new ApiError(data?.error || `Request failed (${res.status})`, res.status, data ?? {});

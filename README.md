@@ -2,6 +2,8 @@
 
 A mobile-first web application for India (demo seed in **Hyderabad**) connecting **donors** giving unused household items (`clothes`, `books`, `toys`, `stationery`, `blankets`, `utensils`), **verified 18+ volunteers** offering delivery or time, and **verified orphanages/organisations** posting needs.
 
+**See it live:** https://main.d3m86x808szd08.amplifyapp.com opens as a demo filled with made-up data, and everything in it works. Use the buttons at the top to be a donor, a volunteer, a home or an admin; no account is needed, and nothing you do leaves your browser. **Use the real site** switches to real accounts on AWS.
+
 > **Strictly no money, cooked food, or medicines. No photos of children or government ID numbers.**
 
 ---
@@ -56,7 +58,7 @@ Open http://localhost:5173. The first start fills the app with sample homes, nee
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website (port 5173) and the local API (port 8787) |
-| `npm test` | Runs the 121 automated tests |
+| `npm test` | Runs the 130 automated tests |
 | `npm run typecheck` | Checks the types of the app and the AWS backend |
 | `npm run build` | Builds the website into `dist/` |
 

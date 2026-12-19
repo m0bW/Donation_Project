@@ -168,11 +168,12 @@ describe('Live delivery tracking', () => {
     const later = (min: number) => new Date(Date.now() + min * 60_000);
     expect(sweepTrips(store, later(6)).map((f) => f.kind)).toContain('signal_lost');
     expect(sweepTrips(store, later(16)).some((f) => f.kind === 'signal_lost' && f.escalated)).toBe(true);
-    const notes = store.getState().notifications.filter((n) => n.kind === 'trip_alert' && n.link === `/requests/${requestId}`);
+    const notes = store.getState().notifications.filter((n) => n.kind === 'trip_alert');
     const homeOwner = store.getState().organisations.find((o) => o.id === 'demo-org-1')!.ownerId;
     expect(notes.some((n) => n.userId === 'demo-vol-2')).toBe(true);
-    expect(notes.some((n) => n.userId === homeOwner)).toBe(true);
-    expect(notes.some((n) => n.userId === 'demo-admin-1')).toBe(true);
+    expect(notes.some((n) => n.userId === homeOwner && n.link === `/requests/${requestId}`)).toBe(true);
+    // Admins can't open the delivery page (chat and codes are private), so they get the live trips tab.
+    expect(notes.some((n) => n.userId === 'demo-admin-1' && n.link === '/admin?tab=live')).toBe(true);
   });
 
   it('flags a delivery code entered far from the home, without blocking it', async () => {

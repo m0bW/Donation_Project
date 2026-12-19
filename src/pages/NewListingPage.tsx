@@ -26,7 +26,8 @@ import {
   cx,
   inputClass,
 } from '../components/ui';
-import { ApiError, api, fileToDataUrl, NEEDS_AWS_UPGRADE } from '../lib/api';
+import { AI_NOTE, ApiError, api, fileToDataUrl } from '../lib/api';
+import { IS_DEMO, samplePhoto } from '../lib/demo';
 import { useAuth } from '../lib/auth';
 
 type Phase = 'photo' | 'checking' | 'drafting' | 'review' | 'published';
@@ -280,9 +281,9 @@ export function NewListingPage() {
           {form.category !== offer.category && ' (Change the category back to match, or it will be listed for any home.)'}
         </Notice>
       )}
-      {NEEDS_AWS_UPGRADE && (
+      {AI_NOTE && (
         <Notice tone="info" className="mb-6">
-          {t('upgrade.ai')}
+          {t(AI_NOTE)}
         </Notice>
       )}
       <Stepper current={stepIndex} />
@@ -339,6 +340,18 @@ export function NewListingPage() {
 
             {phase !== 'review' && (
               <div className="mt-4 space-y-4">
+                {IS_DEMO && !preview && (
+                  <Button
+                    variant="secondary"
+                    className="w-full"
+                    onClick={async () => {
+                      chooseFile(await samplePhoto('blankets'));
+                      setHint((h) => h || '3 warm blankets, like new');
+                    }}
+                  >
+                    {t('demo.samplePhoto')}
+                  </Button>
+                )}
                 <Field label="What is it? (optional)" htmlFor="hint" hint='Helps the AI. For example "3 winter sweaters, unused".'>
                   <input id="hint" className={inputClass} value={hint} onChange={(e) => setHint(e.target.value)} maxLength={200} disabled={busy} />
                 </Field>

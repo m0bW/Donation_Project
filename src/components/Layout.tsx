@@ -19,7 +19,9 @@ import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n';
 import { api, RUNTIME_MODE, type DemoPersona } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { IS_DEMO } from '../lib/demo';
 import { BrandMark } from './Brand';
+import { DemoBar } from './Demo';
 import { Guide, guideSeen } from './Guide';
 import { LanguagePicker, NotificationBell } from './chrome';
 import { cx } from './ui';
@@ -161,13 +163,14 @@ export function Layout({ children }: { children: ReactNode }) {
 
   // Item 7: first visit shows the guide once (not on the auth or verify pages).
   useEffect(() => {
-    if (!loading && !user && !guideSeen() && location.pathname !== '/' && !/^\/(auth|verify|reset-password|forgot-password|register-home)/.test(location.pathname)) setGuideOpen(true);
+    if (!IS_DEMO && !loading && !user && !guideSeen() && location.pathname !== '/' && !/^\/(auth|verify|reset-password|forgot-password|register-home)/.test(location.pathname)) setGuideOpen(true);
   }, [loading, user, location.pathname]);
 
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
   return (
     <div className="min-h-dvh">
+      <DemoBar />
       <header className="sticky top-0 z-30">
         <div className="bg-neel-600">
           <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-5 px-4 sm:px-6 lg:h-16 lg:px-8">

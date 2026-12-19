@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { FLAG_LABELS, formatKm } from '../../shared/geo';
 import type { Report, TripPhase, TripPoint } from '../../shared/types';
@@ -190,9 +189,6 @@ export function StuckTab() {
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
-            <Link to={`/requests/${h.id}`} className="inline-flex h-9 items-center px-3 text-sm font-semibold text-neel-600">
-              Open
-            </Link>
             {h.attempts >= 5 && (
               <Button size="sm" loading={busy === h.id} onClick={() => act(h.id, () => api.unlockRequest(h.id))}>
                 Reset attempts
@@ -278,9 +274,6 @@ export function LiveTripsTab() {
                   <Button size="sm" variant="secondary" onClick={() => void showReplay(r.requestId)}>
                     {replay?.id === r.requestId ? 'Hide route' : 'Replay route'}
                   </Button>
-                  <Link to={`/requests/${r.requestId}`} className="inline-flex h-9 items-center px-3 text-sm font-semibold text-neel-600">
-                    Open
-                  </Link>
                 </div>
               </div>
 

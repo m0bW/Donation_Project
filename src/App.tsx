@@ -1,8 +1,11 @@
+import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { DemoGate } from './components/Demo';
 import { Layout } from './components/Layout';
 import { Spinner } from './components/ui';
 import { I18nProvider } from './i18n';
 import { AuthProvider, useAuth } from './lib/auth';
+import { IS_DEMO } from './lib/demo';
 import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
 import { DonorHome } from './pages/DonorHome';
@@ -28,6 +31,13 @@ function Root() {
   return user ? <Navigate to="/home" replace /> : <LandingPage />;
 }
 
+/** Account pages make real accounts, so in the demo a signed-out visitor is asked what they want first. */
+function Account({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth();
+  if (!IS_DEMO || user) return children;
+  return loading ? <Spinner label="…" /> : <DemoGate />;
+}
+
 function NotFound() {
   return <Navigate to="/" replace />;
 }
@@ -47,15 +57,15 @@ export function App() {
               <Route path="/needs" element={<NeedsPage />} />
               <Route path="/volunteer" element={<VolunteerHome />} />
               <Route path="/org" element={<OrgDashboard />} />
-              <Route path="/register-home" element={<RegisterHomePage />} />
-              <Route path="/verify-email" element={<VerifyEmailPage />} />
+              <Route path="/register-home" element={<Account><RegisterHomePage /></Account>} />
+              <Route path="/verify-email" element={<Account><VerifyEmailPage /></Account>} />
               <Route path="/requests/:id" element={<RequestDetailPage />} />
               <Route path="/impact" element={<ImpactPage />} />
               <Route path="/matches" element={<MatchesPage />} />
               <Route path="/admin" element={<AdminPage />} />
-              <Route path="/auth" element={<AuthPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/auth" element={<Account><AuthPage /></Account>} />
+              <Route path="/forgot-password" element={<Account><ForgotPasswordPage /></Account>} />
+              <Route path="/reset-password" element={<Account><ResetPasswordPage /></Account>} />
               <Route path="/verify/:id" element={<VerifyPage />} />
               <Route path="*" element={<NotFound />} />
             </Routes>

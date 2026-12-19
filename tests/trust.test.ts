@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalApp } from '../local-server/app';
 import { createMemoryStore, type LocalStore } from '../local-server/store';
-import { POLICY_IDS } from '../shared/server/policy';
+import { policyIds } from '../shared/server/policy';
 import { confirmEmail } from './trustHelpers';
 
 let baseUrl = '';
@@ -39,7 +39,7 @@ afterAll(async () => closeServer());
 
 describe('Trust rules (Cedar)', () => {
   it('loads every policy with a unique name', () => {
-    expect(POLICY_IDS).toEqual(expect.arrayContaining(['email-not-verified', 'id-not-checked', 'new-volunteer-limit', 'home-checks-incomplete']));
+    expect(policyIds()).toEqual(expect.arrayContaining(['email-not-verified', 'id-not-checked', 'new-volunteer-limit', 'home-checks-incomplete']));
   });
 
   it('blocks giving until the email code is entered, and limits wrong guesses', async () => {

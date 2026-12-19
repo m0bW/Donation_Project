@@ -139,7 +139,7 @@ export function LiveTripCard({
 
         {isVolunteer && active && demo && onSimulate && (
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
             loading={simulating}
             onClick={async () => {

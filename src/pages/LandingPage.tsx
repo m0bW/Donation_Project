@@ -7,9 +7,11 @@ import type { Need, NeedItem, Organisation } from '../../shared/types';
 import { NeedCard } from '../components/cards';
 import { ButtonLink, CATEGORY_ICONS, SetuBar, UrgencyBadge, cx } from '../components/ui';
 import { WinterDrive } from '../components/WinterDrive';
+import { DemoRoles } from '../components/Demo';
 import { useT } from '../i18n';
 import type { MessageKey } from '../i18n/en';
 import { api } from '../lib/api';
+import { IS_DEMO } from '../lib/demo';
 
 const stillNeeded = (i: NeedItem) => Math.max(0, i.quantityWanted - Math.max(i.quantityPledged, i.quantityReceived));
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -115,12 +117,16 @@ export function LandingPage() {
             <h1 className="type-display mt-3 max-w-[15ch] text-[2.6rem] text-white sm:text-[3.6rem] lg:text-[4.4rem]">{t('land.title')}</h1>
             <p className="mt-5 max-w-xl text-[17px] text-neel-100 sm:text-lg">{t('land.lede')}</p>
 
-            <h2 className="type-heading mt-10 text-[1.15rem] text-white">{t('land.chooseTitle')}</h2>
-            <div className="mt-4 grid max-w-xl gap-3">
-              <Choice to="/auth?mode=signup&role=donor" Icon={PackageOpen} title={t('land.giveTitle')} body={t('land.giveBody')} tone="haldi" />
-              <Choice to="/auth?mode=signup&role=volunteer" Icon={HandHeart} title={t('land.volTitle')} body={t('land.volBody')} tone="white" />
-              <Choice to="/register-home" Icon={Building2} title={t('land.homeTitle')} body={t('land.homeBody')} tone="white" />
-            </div>
+            <h2 className="type-heading mt-10 text-[1.15rem] text-white">{t(IS_DEMO ? 'demo.chooseTitle' : 'land.chooseTitle')}</h2>
+            {IS_DEMO ? (
+              <DemoRoles className="mt-4 max-w-2xl" />
+            ) : (
+              <div className="mt-4 grid max-w-xl gap-3">
+                <Choice to="/auth?mode=signup&role=donor" Icon={PackageOpen} title={t('land.giveTitle')} body={t('land.giveBody')} tone="haldi" />
+                <Choice to="/auth?mode=signup&role=volunteer" Icon={HandHeart} title={t('land.volTitle')} body={t('land.volBody')} tone="white" />
+                <Choice to="/register-home" Icon={Building2} title={t('land.homeTitle')} body={t('land.homeBody')} tone="white" />
+              </div>
+            )}
             <p className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[15px]">
               <Link to="/needs" className="font-semibold text-white underline decoration-haldi-500 decoration-2 underline-offset-4 hover:text-haldi-400">
                 {t('land.browse')}
