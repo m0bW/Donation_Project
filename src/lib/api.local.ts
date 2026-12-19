@@ -19,6 +19,7 @@ import type {
   Message,
   Need,
   NeedItem,
+  NeedUrgency,
   OrgRegistrationType,
   Organisation,
   TrustSummary,
@@ -368,6 +369,9 @@ export const localApi = {
     apiRequest<unknown>(`/api/requests/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   releasePickup: (id: string) => apiRequest<unknown>(`/api/requests/${id}/release`, { method: 'POST' }),
   unlockRequest: (id: string) => apiRequest<unknown>(`/api/requests/${id}/unlock`, { method: 'POST' }),
+  /** Change a posted need's priority. `alerted`: how many nearby volunteers were told it is urgent. */
+  setNeedPriority: (id: string, urgency: NeedUrgency) =>
+    apiRequest<{ need: Need; alerted: number }>(`/api/needs/${id}/priority`, { method: 'PATCH', body: JSON.stringify({ urgency }) }),
   closeNeed: (id: string) => apiRequest<{ need: Need }>(`/api/needs/${id}/close`, { method: 'POST' }),
   reopenNeed: (id: string) => apiRequest<{ need: Need }>(`/api/needs/${id}/reopen`, { method: 'POST' }),
   listOffers: () => apiRequest<{ offers: OfferView[] }>('/api/offers'),

@@ -95,6 +95,7 @@ const schema = a
         orgId: a.id().required(),
         title: a.string().required(),
         urgency: a.enum(['low', 'medium', 'high']),
+        urgentAlertedAt: a.string(),
         status: a.enum(['draft', 'open', 'fulfilled', 'closed']),
         aiAssisted: a.boolean(),
         isDemo: a.boolean(),
@@ -628,6 +629,13 @@ const schema = a
     unlockDelivery: a
       .mutation()
       .arguments({ requestId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    setNeedPriority: a
+      .mutation()
+      .arguments({ needId: a.id().required(), urgency: a.string().required() })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(secureApi)),

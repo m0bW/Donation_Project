@@ -15,6 +15,7 @@ import {
   reviewOrganisationSchema,
   sendMessageSchema,
   updateNeedItemSchema,
+  updateNeedPrioritySchema,
   updateSelfRolesSchema,
   verifyCodeSchema,
 } from '../../../shared/schemas';
@@ -337,16 +338,43 @@ async function createNeedSecure(event: ResolverEvent, caller: Caller) {
       ),
     );
   }
-  const alerted =
-    need.urgency === 'high'
-      ? await alertNearbyVolunteers(client, org, {
-          homeName: org.name,
-          homeArea: org.area,
-          needTitle: need.title,
-          items: parsed.data.items,
-        })
-      : 0;
+  const alerted = await alertIfUrgent(client, org, need, parsed.data.items);
   return { need, items, alerted };
+}
+
+/** An urgent need alerts nearby volunteers once, so switching priority back and forth can't repeat it. */
+async function alertIfUrgent(
+  client: DataClient,
+  org: Awaited<ReturnType<typeof requireApprovedOrgOwner>>,
+  need: { id: string; title: string; urgency?: string | null; urgentAlertedAt?: string | null },
+  items: { title: string; quantityWanted: number }[],
+): Promise<number> {
+  if (need.urgency !== 'high' || need.urgentAlertedAt) return 0;
+  const alerted = await alertNearbyVolunteers(client, org, { homeName: org.name, homeArea: org.area, needTitle: need.title, items });
+  if (alerted) {
+    unwrap(await client.models.Need.update({ id: need.id, urgentAlertedAt: new Date().toISOString() }), 'Record alert');
+  }
+  return alerted;
+}
+
+/** Change the priority of a posted need. */
+async function setNeedPriority(event: ResolverEvent, caller: Caller) {
+  const parsed = updateNeedPrioritySchema.safeParse(event.arguments);
+  if (!parsed.success) throw new Error(firstIssue(parsed.error, 'Invalid priority'));
+  const client = await getDataClient();
+  const existing = unwrap(await client.models.Need.get({ id: String(event.arguments.needId) }), 'Load need');
+  if (!existing) throw new Error('Need not found.');
+  const org = await requireApprovedOrgOwner(client, caller, existing.orgId);
+  if (existing.status !== 'open') throw new Error('Only an open need can change priority.');
+
+  const need = unwrap(await client.models.Need.update({ id: existing.id, urgency: parsed.data.urgency }), 'Update priority');
+  if (!need) throw new Error('Update priority failed.');
+  const items =
+    need.urgency === 'high' && !need.urgentAlertedAt
+      ? await listAll((t) => client.models.NeedItem.list({ filter: { needId: { eq: need.id } }, limit: 500, nextToken: t }), 'need items')
+      : [];
+  const alerted = await alertIfUrgent(client, org, need, items);
+  return { need, alerted };
 }
 
 async function updateNeedItemSecure(event: ResolverEvent, caller: Caller) {
@@ -835,6 +863,8 @@ export const handler = async (event: ResolverEvent) => {
       return releasePickupLambda(event, getCaller(event));
     case 'unlockDelivery':
       return unlockDeliveryLambda(event, getCaller(event));
+    case 'setNeedPriority':
+      return setNeedPriority(event, getCaller(event));
     case 'setNeedStatus':
       return setNeedStatusLambda(event, getCaller(event));
     case 'listOffers':

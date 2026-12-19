@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { NEED_PRIORITY_RANK } from '../../shared/constants';
 import type { Need, NeedItem, Organisation } from '../../shared/types';
 import { FilterBar } from '../components/FilterBar';
 import { NeedCard } from '../components/cards';
@@ -7,7 +8,6 @@ import { EmptyState, Notice, PageHeader, Spinner } from '../components/ui';
 import { useT } from '../i18n';
 import { api, type SearchParams } from '../lib/api';
 
-const URGENCY_ORDER = { high: 0, medium: 1, low: 2 } as const;
 
 export function NeedsPage() {
   const t = useT();
@@ -49,7 +49,7 @@ export function NeedsPage() {
     () =>
       needs
         .filter((n) => n.status === 'open' && orgById.get(n.orgId)?.status === 'approved')
-        .sort((a, b) => URGENCY_ORDER[a.urgency] - URGENCY_ORDER[b.urgency]),
+        .sort((a, b) => NEED_PRIORITY_RANK[a.urgency] - NEED_PRIORITY_RANK[b.urgency]),
     [needs, orgById],
   );
 

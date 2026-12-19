@@ -160,6 +160,11 @@ export const createNeedSchema = z.object({
   aiAssisted: z.boolean().optional(),
 });
 
+/** Change the priority of a need that is already posted. */
+export const updateNeedPrioritySchema = z.object({
+  urgency: z.enum(['low', 'medium', 'high'], { errorMap: () => ({ message: 'Choose Urgent, Soon or When possible.' }) }),
+});
+
 export const listingDraftSchema = z.object({
   category: allowedCategorySchema,
   condition: z.enum(ITEM_CONDITIONS),

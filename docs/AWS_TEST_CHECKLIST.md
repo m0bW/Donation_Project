@@ -43,7 +43,8 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 
 - [ ] **Post a need**: type "School kits for 15 children", **Propose items**, change a quantity, **Publish need**.
 - [ ] **Speak the need**: pick **తెలుగు** or **हिन्दी**, press **Speak the need**, say what the children need, press **Stop**. The words fill the sentence (on AWS after about 10–30 seconds); **Propose items** turns them into English items.
-- [ ] Publish a need with urgency **High**: the page says how many nearby volunteers were alerted.
+- [ ] Choose **Urgent** under **How soon do you need it?** and publish: the page says how many nearby volunteers were alerted.
+- [ ] Change the **Priority** of a posted need: it is saved and the list reorders. Making it **Urgent** alerts volunteers once; switching it back and forth does not alert them again.
 - [ ] "Cash support for 20 children" is refused: items only, never money, cooked food or medicine.
 - [ ] Lower a **Wanted** quantity below what is promised: refused.
 - [ ] **Find items for this**, then **Reserve for this need**: the promised count goes up.
@@ -66,7 +67,7 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 - [ ] With two pickups: **Your pooled run** shows collect-then-deliver order, distance, time and a map.
 - [ ] Two phones press **Claim** on the same pickup at the same moment: exactly one wins.
 - [ ] Hand a pickup back: it returns to the feed.
-- [ ] **Edit profile**, tick **Email me when a home near me posts an urgent need**, save. When Asha Vidya Foundation (Secunderabad, near her) posts a **High** need, she gets a bell notification and, with SES set up, an email.
+- [ ] **Edit profile**, tick **Email me when a home near me posts an urgent need**, save. When Asha Vidya Foundation (Secunderabad, near her) posts an **Urgent** need, she gets a bell notification and, with SES set up, an email.
 - [ ] Leave a claimed pickup unconfirmed past the deadline (set `PICKUP_TIMEOUT_MINUTES` to `2` on the `secure-api` Lambda to test, see DEPLOYMENT.md Part 6): it returns to the feed and everyone is told.
 
 ## 7. Time volunteer (Rohit Sharma)
@@ -81,7 +82,7 @@ Sections 1 to 9 test the product. Section 10 proves the AWS services are really 
 - [ ] **Home** lists the next steps for every role you hold. Its buttons (Reserve, Confirm hours, Decline) work in place.
 - [ ] **Bell**: reserving, claiming, picking up, delivering, chat messages, approvals, offers and a home asking to join each notify the right people. **Mark all read** clears the count.
 - [ ] **Chat** on a delivery page between donor, volunteer and home.
-- [ ] **Search** on Give and Needs by words, category, area and urgency. The filters stay in the address bar, so the link can be shared.
+- [ ] **Search** on Give and Needs by words, category, area and priority. The filters stay in the address bar, so the link can be shared.
 - [ ] **Cancel** a delivery as donor or home.
 - [ ] **Account**: change name, area and pickup address. Change password: other signed-in devices are signed out.
 - [ ] **Forgot your password?**: Cognito emails a code that resets the password.

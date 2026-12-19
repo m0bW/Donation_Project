@@ -73,7 +73,7 @@ export const en = {
   'filter.searchNeeds': 'Search needs',
   'filter.allCategories': 'All categories',
   'filter.allAreas': 'All of Hyderabad',
-  'filter.anyUrgency': 'Any urgency',
+  'filter.anyUrgency': 'Any priority',
   'filter.clear': 'Clear',
   'filter.noResults': 'Nothing matches. Try fewer words or another area.',
 
@@ -340,6 +340,13 @@ export const en = {
   "voice.noMic": "The microphone is blocked. Allow it in the browser, or type the need instead.",
   "voice.nothing": "We did not catch any words. Try again, closer to the microphone.",
   "org.alerted": "Need published. {n} nearby volunteers were alerted.",
+  "priority.label": "Priority",
+  "priority.ask": "How soon do you need it?",
+  "priority.hint.high": "Shown first to donors and volunteers. Nearby volunteers get an alert. Use it only when children need this now.",
+  "priority.hint.medium": "Needed in the next few weeks. Shown after urgent needs.",
+  "priority.hint.low": "No rush. Shown after the other needs.",
+  "priority.saved": "Priority changed.",
+  "priority.alerted": "Marked urgent. {n} nearby volunteers were alerted.",
 } as const;
 
 export type MessageKey = keyof typeof en;

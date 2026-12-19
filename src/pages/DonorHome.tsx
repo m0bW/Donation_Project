@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Camera } from 'lucide-react';
+import { NEED_PRIORITY_RANK } from '../../shared/constants';
 import type { Need, NeedItem, Organisation, PublicListing } from '../../shared/types';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
 import { ListingCard, NeedCard } from '../components/cards';
@@ -11,7 +12,6 @@ import { useT } from '../i18n';
 import { WinterDrive } from '../components/WinterDrive';
 import { useAuth } from '../lib/auth';
 
-const URGENCY_ORDER = { high: 0, medium: 1, low: 2 } as const;
 
 function stillNeeded(i: NeedItem) {
   return Math.max(i.quantityWanted - Math.max(i.quantityPledged, i.quantityReceived), 0);
@@ -65,7 +65,7 @@ export function DonorHome() {
     () =>
       needs
         .filter((n) => n.status === 'open' && orgById.get(n.orgId)?.status === 'approved')
-        .sort((a, b) => URGENCY_ORDER[a.urgency] - URGENCY_ORDER[b.urgency]),
+        .sort((a, b) => NEED_PRIORITY_RANK[a.urgency] - NEED_PRIORITY_RANK[b.urgency]),
     [needs, orgById],
   );
 
@@ -77,7 +77,7 @@ export function DonorHome() {
         if (stillNeeded(item) === 0) continue;
         if (
           !best ||
-          URGENCY_ORDER[need.urgency] < URGENCY_ORDER[best.need.urgency] ||
+          NEED_PRIORITY_RANK[need.urgency] < NEED_PRIORITY_RANK[best.need.urgency] ||
           (need.urgency === best.need.urgency && stillNeeded(item) > stillNeeded(best.item))
         ) {
           best = { need, item };
