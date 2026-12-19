@@ -179,6 +179,7 @@ When a home posts an **Urgent** need, or raises a posted need to Urgent, nearby 
      $env:PUBLIC_SITE_URL = 'http://localhost:5173'
      ```
 
+   - Automatic deploys from GitHub: save the address as the repository **secret** `ALERT_FROM_EMAIL`, so it never shows in the public logs.
    - Production (Part 7.2): add `ALERT_FROM_EMAIL` and `PUBLIC_SITE_URL` (your `https://main.<id>.amplifyapp.com` or custom domain) as Amplify environment variables.
 
 Check: after a deploy, **Lambda → secure-api → Configuration → Environment variables** shows `ALERT_FROM_EMAIL`.
