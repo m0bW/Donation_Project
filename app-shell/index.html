@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cape of Care</title>
+    <style>
+      body { margin: 0; min-height: 100vh; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; justify-content: center; gap: 16px; background: #24337a; color: #fff; font: 17px/1.5 sans-serif; }
+      h1 { margin: 0; font-size: 28px; line-height: 1.2; }
+      p { margin: 0; color: #dfe4fa; }
+      a { align-self: flex-start; margin-top: 8px; padding: 14px 22px; border-radius: 8px; background: #e3a92b; color: #161f4d; font-weight: 700; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <h1 id="title">You're offline</h1>
+    <p id="text">Cape of Care needs the internet. Check your connection, then try again.</p>
+    <a id="go" href="https://main.d3m86x808szd08.amplifyapp.com/">Try again</a>
+    <script>
+      var chrome = /Chrome\/(\d+)/.exec(navigator.userAgent);
+      if (chrome && Number(chrome[1]) < 111) {
+        document.getElementById('title').textContent = 'Please update Android System WebView';
+        document.getElementById('text').textContent = 'This phone’s version is too old to show Cape of Care. Update it in the Play Store, then open the app again.';
+        document.getElementById('go').href = 'https://play.google.com/store/apps/details?id=com.google.android.webview';
+        document.getElementById('go').textContent = 'Open the Play Store';
+      }
+    </script>
+  </body>
+</html>

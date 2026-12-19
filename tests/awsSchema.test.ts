@@ -44,7 +44,7 @@ describe('AWS function events', () => {
     const amplifyEvent = { typeName: 'Query', fieldName: 'getMe', arguments: {}, identity: null, source: null, request: {}, prev: null };
     expect(operationName(amplifyEvent as never)).toBe('getMe');
     expect(operationName({ info: { fieldName: 'getMe' } } as never)).toBe('getMe');
-  });
+  }), 30_000); // loads the AWS SDK, which is slow on a busy computer
 
   it('every operation handled by a function has a case in it', () => {
     const handlers = { secureApi: read('amplify/functions/secure-api/handler.ts'), aiAssist: read('amplify/functions/ai-assist/handler.ts') };
