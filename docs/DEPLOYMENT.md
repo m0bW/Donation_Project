@@ -559,16 +559,35 @@ The demo switcher does not exist on AWS. To show every flow, create one real acc
 
 ### 10.3 The Android app (background location)
 
-For volunteers who need location with the screen off, build the Android app from the same site:
+The Android app ([`android/`](../android/), [`capacitor.config.ts`](../capacitor.config.ts)) opens the live site inside a native shell, so a change to the website reaches the app with the next deploy. The shell adds location with the screen off, sharing the certificate PDF, and a page for when the phone is offline. It needs Android 7 or newer.
+
+**You need:** Android Studio (it includes the Java 21 that the build uses) and the Android 35 SDK.
+
+**1. Signing key.** Make it once. Android only accepts an update signed with the same key, so back up the folder and never commit it.
 
 ```powershell
-$env:CAPACITOR_SERVER_URL = 'https://<your-domain-or-amplify-address>'
-npx cap add android
-npm run app:sync
-npm run app:open
+mkdir "$HOME\.capeofcare"
+keytool -genkeypair -keystore "$HOME\.capeofcare\release.jks" -storetype PKCS12 -alias capeofcare -keyalg RSA -keysize 3072 -validity 10950 -dname "CN=Cape of Care"
 ```
 
-In Android Studio, add the location and foreground-service permissions listed in `docs/LIVE_TRACKING_PLAN.md` to `AndroidManifest.xml`, then **Build → Build APK**. Install the APK on volunteers' phones (or publish through Google Play's internal testing).
+Then create `signing.properties` in the same folder, with `storeFile=release.jks`, `storePassword=<the password you chose>` and `keyAlias=capeofcare` on three lines.
+
+**2. Build.** For an update, first raise `versionCode` and `versionName` in `android/app/build.gradle`.
+
+```powershell
+npm install
+npm run app:sync
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+cd android
+.\gradlew assembleRelease
+```
+
+The signed APK is `android/app/build/outputs/apk/release/app-release.apk`.
+
+**3. Publish.** Upload it to a GitHub release, for example `gh release create v1.0.1 Cape-of-Care-1.0.1.apk`.
+
+To open another address, set `CAPACITOR_SERVER_URL` before `npm run app:sync`, and change the address in `app-shell/index.html`.
 
 ---
 

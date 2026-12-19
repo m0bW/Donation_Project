@@ -119,7 +119,7 @@ export function useTripSharing(
     };
     const onError = (code: 'denied' | 'error') => setStatus(code);
 
-    const native = await nativeLocation();
+    const native = nativeLocation();
     if (native) {
       stopWatch.current = await native.watch(onPoint, onError);
       return;

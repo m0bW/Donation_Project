@@ -1,13 +1,11 @@
 import type { TripPoint } from '../../shared/types';
+import { nativePlugin } from './nativeApp';
 
 /**
- * Phase 4: background location in the Android/iOS app (Capacitor wrapper, see docs/LIVE_TRACKING_PLAN.md).
- *
- * In the native build, Capacitor injects `window.Capacitor` and the
- * @capacitor-community/background-geolocation plugin, which keeps reporting with the screen off (with a
- * persistent "Sharing location for a delivery" notification, as Android requires). In a normal browser
- * this returns null and the web hook uses navigator.geolocation instead. Nothing here is bundled from
- * npm, so the website build is unchanged.
+ * Background location in the Android app (see docs/LIVE_TRACKING_PLAN.md): the
+ * @capacitor-community/background-geolocation plugin keeps reporting with the screen off, with a persistent
+ * notification, as Android requires. In a normal browser this returns null and the web hook uses
+ * navigator.geolocation instead.
  */
 interface BackgroundGeolocationPlugin {
   addWatcher(
@@ -26,19 +24,13 @@ interface BackgroundGeolocationPlugin {
   removeWatcher(options: { id: string }): Promise<void>;
 }
 
-interface CapacitorGlobal {
-  isNativePlatform?: () => boolean;
-  registerPlugin?: <T>(name: string) => T;
-}
-
 export interface NativeLocation {
   watch(onPoint: (p: TripPoint) => void, onError: (code: 'denied' | 'error') => void): Promise<() => void>;
 }
 
-export async function nativeLocation(): Promise<NativeLocation | null> {
-  const cap = (window as Window & { Capacitor?: CapacitorGlobal }).Capacitor;
-  if (!cap?.isNativePlatform?.() || !cap.registerPlugin) return null;
-  const plugin = cap.registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
+export function nativeLocation(): NativeLocation | null {
+  const plugin = nativePlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
+  if (!plugin) return null;
   return {
     async watch(onPoint, onError) {
       const id = await plugin.addWatcher(

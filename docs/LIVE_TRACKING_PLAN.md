@@ -37,23 +37,9 @@ Change any of these in `shared/policies/capeofcare.cedar` (visibility) or `local
 
 ### Building the Android app (Phase 4)
 
-You need Android Studio and the deployed HTTPS site (DEPLOYMENT.md Part 7).
+The steps are in DEPLOYMENT.md, Part 10.3. Permissions are already set: location, foreground service and notifications come from the plugin, and the microphone is in `android/app/src/main/AndroidManifest.xml`. The app never asks for location "all the time"; a running trip keeps its access through the notification.
 
-```bash
-CAPACITOR_SERVER_URL=https://<your-domain> npm run app:sync   # first time: npx cap add android
-npm run app:open                                              # opens Android Studio
-```
-
-In `android/app/src/main/AndroidManifest.xml`, add these permissions:
-
-- `ACCESS_FINE_LOCATION`
-- `ACCESS_COARSE_LOCATION`
-- `ACCESS_BACKGROUND_LOCATION`
-- `FOREGROUND_SERVICE`
-- `FOREGROUND_SERVICE_LOCATION`
-- `POST_NOTIFICATIONS`
-
-The plugin's README has the exact lines. Then build an APK from Android Studio. While sharing, Android shows a persistent "Sharing your location until you deliver the item" notification; that is required and intended.
+While sharing, Android shows a persistent "Sharing your location until you deliver the item" notification; that is required and intended.
 
 ### Where the code is
 

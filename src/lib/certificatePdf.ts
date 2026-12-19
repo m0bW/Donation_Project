@@ -1,5 +1,6 @@
 import type { Certificate } from '../../shared/types';
 import { brandMarkPng } from '../components/Brand';
+import { nativePlugin } from './nativeApp';
 
 /**
  * Flow 9: the volunteer certificate as an A4 landscape PDF, built in the browser.
@@ -78,5 +79,11 @@ export async function buildCertificatePdf(cert: Certificate, origin: string) {
 
 export async function downloadCertificatePdf(cert: Certificate, origin = window.location.origin) {
   const doc = await buildCertificatePdf(cert, origin);
-  doc.save(`Cape-of-Care-certificate-${cert.id}.pdf`);
+  const name = `Cape-of-Care-certificate-${cert.id}.pdf`;
+  // The Android app can't download files from a page, so it opens the phone's share sheet instead.
+  const files = nativePlugin<{ writeFile(o: { path: string; data: string; directory: 'CACHE' }): Promise<{ uri: string }> }>('Filesystem');
+  const share = nativePlugin<{ share(o: { title: string; files: string[] }): Promise<unknown> }>('Share');
+  if (!files || !share) return void doc.save(name);
+  const { uri } = await files.writeFile({ path: name, data: doc.output('datauristring').split(',')[1], directory: 'CACHE' });
+  await share.share({ title: name, files: [uri] }).catch(() => undefined); // closing the sheet counts as an error
 }
