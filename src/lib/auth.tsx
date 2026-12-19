@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Organisation, TrustSummary, User, VolunteerProfile } from '../../shared/types';
 import { ApiError, api, getStoredToken, setStoredToken } from './api';
+import { IS_DEMO, remember } from './demo';
 
 interface AuthContextValue {
   user: User | null;
@@ -77,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const switchDemoUser = useCallback(async (userId: string) => {
     const res = await api.switchDemoPersona(userId);
+    if (IS_DEMO) remember('demo');
     setStoredToken(res.token);
     setUser(res.user);
     setVolunteerProfile(res.volunteerProfile ?? null);

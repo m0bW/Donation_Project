@@ -271,11 +271,20 @@ Locally the page listens to a server-sent event stream. On AWS it subscribes to 
 
 Demo accounts, the demo drive and **Reset demo data** exist only in the local app; on AWS `health` reports `demo: false`, so those buttons are hidden.
 
-### 4.6 Map
+### 4.6 The demo on the hosted site
+
+A signed-out visitor first sees a demo: the same pages, filled with made-up data, with a bar at the top that says so. It is the local server (`local-server/`) running inside the visitor's browser (`src/demo/`), so it never touches the AWS data, and each visitor has a private copy that refreshes after 12 hours. `vite.config.ts` swaps Express and the Node modules for small stand-ins in that build only.
+
+- **Use the real site** in the bar, or any account page such as `/auth`, opens the site that runs on AWS. Anyone signed in to a real account always gets the real site.
+- Adding `?demo` to any address opens the demo, which is handy for sharing.
+- In the demo the AI's answers are simulated and no emails are sent. The pages say so where it matters.
+- The demo's permission rules engine (Cedar, 1.5 MB compressed) is downloaded after the first page has opened. It is published with a `.txt` name, because hosting answers unknown file types with the start page.
+
+### 4.7 Map
 
 Set `VITE_LOCATION_API_KEY` (Part 7.2). `LiveMap` and `RouteMap` switch to Amazon Location tiles automatically.
 
-### 4.7 Voice need posting and urgent alerts (Phase 10)
+### 4.8 Voice need posting and urgent alerts (Phase 10)
 
 | Feature | On AWS | In the local app |
 |---|---|---|

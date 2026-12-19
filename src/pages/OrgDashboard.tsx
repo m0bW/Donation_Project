@@ -31,7 +31,7 @@ import {
   UrgencyBadge,
   inputClass,
 } from '../components/ui';
-import { api, type OfferView, NEEDS_AWS_UPGRADE } from '../lib/api';
+import { api, type OfferView, AI_NOTE } from '../lib/api';
 import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 
@@ -168,7 +168,7 @@ function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () =
           Propose items
         </Button>
       </form>
-      {approved && NEEDS_AWS_UPGRADE && <p className="mt-2 text-sm text-ink-600">{t('upgrade.ai')}</p>}
+      {approved && AI_NOTE && <p className="mt-2 text-sm text-ink-600">{t(AI_NOTE)}</p>}
       {approved && (
         <div className="mt-3">
           <VoiceNeedInput orgId={org.id} disabled={drafting} onText={(text) => setSentence(text.slice(0, 240))} />

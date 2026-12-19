@@ -8,10 +8,11 @@ import { useTripSharing } from '../lib/useTripSharing';
 import { RequestChat } from '../components/RequestChat';
 import { Badge, Button, EmptyState, Notice, PageHeader, Panel, SetuBar, Spinner, inputClass } from '../components/ui';
 import { ReportButton } from '../components/chrome';
-import { api, watchTrip } from '../lib/api';
+import { api, transport, watchTrip } from '../lib/api';
 import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 import { slotLabel } from '../components/cards';
+import { DemoSides } from '../components/Demo';
 
 const BACK_TO = { donor: '/donor', volunteer: '/volunteer', organisation: '/org' } as const;
 const BACK_LABEL = { donor: 'Donate', volunteer: 'Volunteer', organisation: 'your organisation' } as const;
@@ -41,7 +42,7 @@ export function RequestDetailPage() {
   // The volunteer shares location from claim to delivery, only on this screen (or in the native app).
   const sharingActive =
     !!request && request.viewerRole === 'volunteer' && (request.status === 'accepted' || request.status === 'picked_up') && !!request.trip;
-  const sharing = useTripSharing(id, sharingActive, setTrip);
+  const sharing = useTripSharing(id, sharingActive, setTrip, request?.trip?.position);
 
   useEffect(() => {
     api.health().then((h) => setDemo(Boolean(h.demo))).catch(() => setDemo(false));
@@ -88,7 +89,7 @@ export function RequestDetailPage() {
       .getStreamToken(id)
       .then(({ streamToken }) => {
         if (cancelled) return;
-        source = new EventSource(`/api/requests/${encodeURIComponent(id)}/events?streamToken=${encodeURIComponent(streamToken)}`);
+        source = transport.openStream(`/api/requests/${encodeURIComponent(id)}/events?streamToken=${encodeURIComponent(streamToken)}`);
         source.addEventListener('ready', () => setLive(true));
         source.addEventListener('message', (evt) => {
           try {
@@ -193,6 +194,8 @@ export function RequestDetailPage() {
         title={request.listingTitle}
         description={`${request.listingQuantity} items for ${request.orgName}, ${request.orgArea}. You are the ${request.viewerRole === 'organisation' ? 'receiving home' : request.viewerRole}.`}
       />
+
+      <DemoSides request={request} />
 
       {request.pickupDeadline && (
         <Notice tone="warning" className="mb-6">

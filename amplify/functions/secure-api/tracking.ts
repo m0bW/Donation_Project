@@ -134,7 +134,9 @@ async function announce(client: DataClient, request: RequestRow, homeOwnerId: st
     us.filter((u) => u.roles?.includes('admin')).map((u) => u.id),
   );
   const home = flag.kind === 'signal_lost' || flag.kind === 'stopped' ? [homeOwnerId] : [];
-  await notifyUsers(client, [...home, ...admins], { kind: 'trip_alert', title: `Trip warning: ${flag.kind.replace('_', ' ')}`, body: flag.detail, link: `/requests/${request.id}` });
+  const alert = { kind: 'trip_alert' as const, title: `Trip warning: ${flag.kind.replace('_', ' ')}`, body: flag.detail };
+  await notifyUsers(client, home, { ...alert, link: `/requests/${request.id}` });
+  await notifyUsers(client, admins, { ...alert, link: '/admin?tab=live' });
 }
 
 export async function updateTripLocationLambda(event: ResolverEvent, caller: Caller) {

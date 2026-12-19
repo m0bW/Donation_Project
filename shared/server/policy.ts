@@ -38,8 +38,10 @@ function loadPolicies(text: string): Record<string, string> {
   }
   return byId;
 }
-const POLICIES = loadPolicies(POLICY_TEXT);
-export const POLICY_IDS = Object.keys(POLICIES);
+let loaded: Record<string, string> | undefined;
+/** Read on first use: the browser demo starts its pages before the Cedar engine has downloaded. */
+const policies = () => (loaded ??= loadPolicies(POLICY_TEXT));
+export const policyIds = () => Object.keys(policies());
 
 /** What each trust rule tells the person it stopped. Keys are the @id of a forbid policy. */
 export const TRUST_MESSAGES: Record<string, string> = {
@@ -169,7 +171,7 @@ export function authorize(
       photoTaken: false,
       ...options.context,
     },
-    policies: { staticPolicies: POLICIES },
+    policies: { staticPolicies: policies() },
     entities,
   });
   if (answer.type === 'failure') {

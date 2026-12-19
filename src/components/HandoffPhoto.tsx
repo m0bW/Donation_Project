@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Camera, Check } from 'lucide-react';
 import { api } from '../lib/api';
+import { IS_DEMO, samplePhoto } from '../lib/demo';
 import { useT } from '../i18n';
 import { Button, Notice } from './ui';
 
@@ -83,6 +84,11 @@ export function HandoffPhoto({
           <Camera className="h-4 w-4" aria-hidden />
           {busy ? t('photo.checking') : photoUrl ? t('photo.retake') : t('photo.take')}
         </Button>
+        {IS_DEMO && !photoUrl && (
+          <Button variant="secondary" disabled={busy} onClick={async () => onFile(await samplePhoto('plates'))}>
+            {t('demo.samplePhoto')}
+          </Button>
+        )}
         {photoUrl && (
           <span className="inline-flex items-center gap-1 text-sm font-semibold text-neem-700">
             <Check className="h-4 w-4" aria-hidden /> {t('photo.done')}

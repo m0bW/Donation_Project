@@ -133,4 +133,4 @@ Check these in the AWS console (region ap-south-1) while you test.
 ## Not available on AWS
 
 - The **View as a demo person** switcher, **Reset demo data** and the **Demo drive** button exist only in the local app.
-- Chat refreshes every 5 seconds instead of instantly (DEPLOYMENT.md Part 4.7).
+- Chat refreshes every 5 seconds instead of instantly (DEPLOYMENT.md Part 4.4).

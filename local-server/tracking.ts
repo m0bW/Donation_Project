@@ -169,7 +169,10 @@ function announceFlag(store: LocalStore, request: DonationRequest, flag: TripFla
   };
   // Homes hear about problems while the item is theirs to wait for; admins hear about everything.
   const home = flag.kind === 'signal_lost' || flag.kind === 'stopped' ? [homeOwnerId(state, request)] : [];
-  notify(store, [...home, ...adminIds(state)], { kind: 'trip_alert', title: label[flag.kind], body: flag.detail, link });
+  const alert = { kind: 'trip_alert' as const, title: label[flag.kind], body: flag.detail };
+  notify(store, home, { ...alert, link });
+  // The delivery page (chat, codes) is only for the people on it; admins act from the live trips tab.
+  notify(store, adminIds(state), { ...alert, link: '/admin?tab=live' });
   request.timeline.push({ status: 'flagged', at: flag.at, actorRole: 'system', note: `${label[flag.kind]}. ${flag.detail}` });
 }
 
