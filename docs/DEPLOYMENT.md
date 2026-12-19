@@ -405,6 +405,8 @@ Work through this list. After each fix, the running `ampx sandbox` redeploys on 
 
 Production is a separate copy of the backend, built and deployed by Amplify Hosting every time you push to `main`.
 
+**Same AWS account as your sandbox?** Delete the sandbox first (`npx ampx sandbox delete --profile capeofcare`). The tracker `capeofcare-trips` and geofence collection `capeofcare-stops` have fixed names in `amplify/backend.ts`, so only one copy can exist per account and region.
+
 ### 7.1 The build file (already set)
 
 `amplify.yml` in the repository already has:
@@ -615,11 +617,12 @@ Check current prices in the console; the budget from 1.1 warns you early.
 
 ## Part 14. Removing everything
 
-1. Each developer: `npx ampx sandbox delete --profile capeofcare`.
+**This is permanent.** Deleting a sandbox or the app also deletes its accounts, DynamoDB tables and the S3 bucket with every photo in it, in production too. Export anything you need first.
+
+1. Each developer: `npx ampx sandbox delete --profile capeofcare`, then `npx ampx sandbox secret remove CUSTODY_SECRET --profile capeofcare`.
 2. **Amplify →** your app **→ App settings → General → Delete app**. This removes each branch's backend.
-3. Delete what CloudFormation keeps on purpose:
-   - the S3 bucket (empty it first);
-   - DynamoDB tables, if any remain;
+3. Delete what is left behind:
+   - any CloudFormation stack starting with `amplify-` that shows `DELETE_FAILED`;
    - CloudWatch log groups starting with `/aws/lambda/amplify-`;
    - leftover schedules in **EventBridge → Schedules** named `pickup-...`;
    - the Location API key `capeofcare-web`.

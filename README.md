@@ -32,27 +32,129 @@ A mobile-first web application for India (demo seed in **Hyderabad**) connecting
 
 ---
 
-## Run locally (no AWS account needed)
+## Setup
+
+Every feature runs on your own computer. No AWS account is needed.
+
+**You need:** [Node.js](https://nodejs.org) 22 or newer, and Git.
 
 ```bash
-npm install          # use install, not `npm ci` (see note below)
-cp .env.example .env # optional; defaults work
-npm run dev          # API on :8787 + web on :5173
-npm test             # vitest: 54 tests across Flows 1-9 plus a cross-phase journey
-npm run typecheck    # app + amplify/
-npm run build
+git clone https://github.com/m0bW/Donation_Project.git
+cd Donation_Project
+npm install
+npm run dev
 ```
 
-Open http://localhost:5173 and use **View as demo person** (sidebar on desktop, the "Demo" button on phones) to switch between
-donor, volunteer, approved/pending organisation and admin. Demo accounts' password is `DemoPass123!`.
+Open http://localhost:5173. The first start fills the app with sample homes, needs, items and volunteers in Hyderabad.
 
-Try Phase 2 with any JPEG/PNG/WebP. File names containing `selfie`, `aadhaar` or `weapon` show the safety block; `ai-fail`
-shows the manual fallback. Try Phase 3 as **Lakshmi Devi (Sneha Staff)** with "School kits for 15 children".
+**Try every role.** Use **View as a demo person** (in the top bar on a computer, under **Menu** on a phone) to switch between donor, volunteer, children's home and admin. To sign in by hand, every demo account's password is `DemoPass123!`.
 
-> **Why not `npm ci`?** Two Amplify packages (`@aws-amplify/data-construct`, `@aws-amplify/graphql-api-construct`) bundle
-> `@aws-amplify/plugin-types` without its `@aws-cdk/toolkit-lib` dependency, and npm 11's `npm ci` rejects that lockfile no
-> matter how it is regenerated. `npm install` works and respects the lockfile.
+**Try the photo check.** Give an item with any JPEG, PNG or WebP. A file name containing `selfie`, `aadhaar` or `weapon` shows the safety block; `ai-fail` shows the manual form.
 
-## Setup, Deploy, Teardown & Demo Script
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the website (port 5173) and the local API (port 8787) |
+| `npm test` | Runs the 104 automated tests |
+| `npm run typecheck` | Checks the types of the app and the AWS backend |
+| `npm run build` | Builds the website into `dist/` |
 
-*(Detailed commands, AWS Budgets setup, `ampx` deployment steps, teardown steps, and the 3-minute demo script will be expanded as each phase lands.)*
+**Settings (optional).** The defaults work. To change one, run `cp .env.example .env` and edit `.env`; each setting is explained in the file.
+
+**Start again with fresh sample data.** Switch to the admin, then **Admin → Reset demo data**. Or stop the app and delete the `local-server/.data` folder.
+
+| Problem | Fix |
+|---|---|
+| `npm ci` fails | Use `npm install`. Two Amplify packages ship an incomplete dependency list that `npm ci` rejects |
+| Pages load but show no data | The API isn't running, often because another program uses port 8787. Stop that program and run `npm run dev` again |
+| **Speak the need** is missing or does nothing | Use Chrome or Edge, and allow the microphone |
+
+A full click-through for each role is in [docs/LOCAL_TESTING.md](docs/LOCAL_TESTING.md).
+
+## Deploy to AWS
+
+The whole backend is defined in [`amplify/`](amplify/) and goes to **Mumbai (`ap-south-1`)** with AWS Amplify Gen 2. There are no servers to manage.
+
+> **Status:** the AWS backend is written and passes its type checks, but it has not been deployed to a real AWS account yet. Expect a few fixes the first time.
+
+This is the short version. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has every click, check and common error.
+
+### 1. Prepare your AWS account (once)
+
+1. Create a monthly budget with email alerts: **Billing → Budgets**. The guide suggests US$20.
+2. Install the [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and sign in:
+
+   ```bash
+   aws configure sso --profile capeofcare
+   aws sts get-caller-identity --profile capeofcare
+   ```
+
+3. Prepare the region for Amplify, using the account number the last command printed:
+
+   ```bash
+   npx cdk bootstrap aws://<account-id>/ap-south-1 --profile capeofcare
+   ```
+
+4. In **Amazon Bedrock**, check that your account can use **Nova Lite**. Without it, people fill in item details by hand.
+5. Optional: create an **Amazon Location** API key for real map tiles, and verify a sender address in **Amazon SES** for urgent-need emails.
+
+### 2. Test in a private sandbox
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+npx ampx sandbox secret set CUSTODY_SECRET --profile capeofcare
+npx ampx sandbox --profile capeofcare
+```
+
+The first command prints a random secret; paste it when the second one asks. It creates the pickup and delivery codes, so keep it private. The first deploy can take 20 minutes. Leave that window open.
+
+To use the website with the sandbox, set `VITE_RUNTIME_MODE=aws` in `.env`, then in a second window:
+
+```bash
+cp amplify_outputs.json public/
+npx vite
+```
+
+Set it back to `local` when you want the demo version again.
+
+### 3. Put it online
+
+> **Using the same AWS account for both?** Delete the sandbox first (see [Teardown](#teardown)). The live-tracking names `capeofcare-trips` and `capeofcare-stops` can exist only once per account and region, so a second copy fails to deploy.
+
+1. **AWS Amplify → Create new app → GitHub**, then choose this repository and the `main` branch. [`amplify.yml`](amplify.yml) already holds the build steps.
+2. Add the environment variable `VITE_RUNTIME_MODE` = `aws`. Optional ones: `VITE_LOCATION_API_KEY`, `ALERT_FROM_EMAIL`, `PUBLIC_SITE_URL`.
+3. Under **Hosting → Secrets**, add `CUSTODY_SECRET` with a **new** random value, then redeploy.
+4. Add the page rewrite from [Part 7.4](docs/DEPLOYMENT.md#74-single-page-app-routing), so refreshing a page doesn't show a 404.
+5. Sign up on the live site, then make yourself the first admin:
+
+   ```bash
+   aws cognito-idp admin-add-user-to-group --user-pool-id <pool-id> --username <your-email> --group-name admin --region ap-south-1 --profile capeofcare
+   ```
+
+6. Work through [docs/AWS_TEST_CHECKLIST.md](docs/AWS_TEST_CHECKLIST.md).
+
+After that, every push to `main` updates the live site. The live site starts empty: sample data and the demo switcher exist only on your computer.
+
+## Teardown
+
+> **This permanently deletes every account, record and photo in that copy of the app.** There is no undo. Save anything you need first.
+
+**Sandbox**
+
+```bash
+npx ampx sandbox delete --profile capeofcare
+npx ampx sandbox secret remove CUSTODY_SECRET --profile capeofcare
+```
+
+**Live site:** **AWS Amplify →** your app **→ App settings → General settings → Delete app**. This removes the website and its backend, including sign-ins, tables, photos and functions.
+
+**Then check for leftovers** in `ap-south-1`:
+
+- **CloudFormation:** no stack starting with `amplify-` remains. If one says `DELETE_FAILED`, open it to see why, then delete it again.
+- **CloudWatch → Log groups:** delete those starting with `/aws/lambda/amplify-`. Logs are kept otherwise.
+- **EventBridge → Schedules:** delete any named `pickup-...`.
+- **Things you made by hand:** the Amazon Location API key, the SES sender address and the budget.
+- **`CDKToolkit` stack:** delete it only if nothing else in the account uses AWS CDK.
+
+A day later, check **Billing → Bills** to confirm nothing is still being charged.
+
+**On your computer:** stop the app and delete the project folder. All local data is inside it.
