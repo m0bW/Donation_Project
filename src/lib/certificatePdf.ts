@@ -1,4 +1,5 @@
 import type { Certificate } from '../../shared/types';
+import { brandMarkPng } from '../components/Brand';
 
 /**
  * Flow 9: the volunteer certificate as an A4 landscape PDF, built in the browser.
@@ -31,13 +32,16 @@ export async function buildCertificatePdf(cert: Certificate, origin: string) {
   band(34);
   band(H - 8);
 
+  const mark = await brandMarkPng();
+  if (mark) doc.addImage(mark, 'PNG', 16, 4, 26, 26);
+  const nameX = mark ? 46 : 20;
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(22);
-  doc.text('Cape of Care', 20, 22);
+  doc.text('Cape of Care', nameX, 18);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
-  doc.text('Hyderabad community giving and volunteering', 20, 29);
+  doc.text('Hyderabad community giving and volunteering', nameX, 25);
 
   doc.setTextColor(22, 31, 77);
   doc.setFontSize(14);

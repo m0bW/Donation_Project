@@ -134,35 +134,39 @@ export function LandingPage() {
             </p>
           </div>
 
-          {spotlight && (
-            <aside className="rounded-[var(--radius-card)] bg-white p-5 text-ink-900 sm:p-6 lg:mt-24" aria-label={t('land.rightNow')}>
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-2 text-sm font-semibold text-manjistha-600">
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-manjistha-600 opacity-60 motion-reduce:hidden" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-manjistha-600" />
+          <div>
+            {/* Phones already show the mark in the header; the full logo needs this much room to read. */}
+            <img src="/brand/cape-of-care-logo.svg" alt="Cape of Care" width={500} height={420} className="mx-auto mb-6 hidden h-auto w-72 lg:block" />
+            {spotlight && (
+              <aside className="rounded-[var(--radius-card)] bg-white p-5 text-ink-900 sm:p-6" aria-label={t('land.rightNow')}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold text-manjistha-600">
+                    <span className="relative flex h-2.5 w-2.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-manjistha-600 opacity-60 motion-reduce:hidden" />
+                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-manjistha-600" />
+                    </span>
+                    {t('land.rightNow')}
                   </span>
-                  {t('land.rightNow')}
-                </span>
-                <UrgencyBadge urgency={spotlight.need.urgency} />
-              </div>
-              <p className="type-heading mt-4 text-[1.6rem]">
-                {t('land.needsMore', { org: spotlight.org.name, n: stillNeeded(spotlight.item), item: lowerFirst(spotlight.item.title) })}
-              </p>
-              <p className="mt-1 text-[15px] text-ink-500">
-                {spotlight.org.area}, Hyderabad · {spotlight.need.title}
-              </p>
-              <div className="mt-5">
-                <SetuBar item={spotlight.item} />
-              </div>
-              <ButtonLink
-                to={`/auth?mode=signup&role=donor&next=${encodeURIComponent(`/donor/new?offer=${spotlight.item.id}`)}`}
-                className="mt-5 w-full"
-              >
-                {t('land.giveThis')}
-              </ButtonLink>
-            </aside>
-          )}
+                  <UrgencyBadge urgency={spotlight.need.urgency} />
+                </div>
+                <p className="type-heading mt-4 text-[1.6rem]">
+                  {t('land.needsMore', { org: spotlight.org.name, n: stillNeeded(spotlight.item), item: lowerFirst(spotlight.item.title) })}
+                </p>
+                <p className="mt-1 text-[15px] text-ink-500">
+                  {spotlight.org.area}, Hyderabad · {spotlight.need.title}
+                </p>
+                <div className="mt-5">
+                  <SetuBar item={spotlight.item} />
+                </div>
+                <ButtonLink
+                  to={`/auth?mode=signup&role=donor&next=${encodeURIComponent(`/donor/new?offer=${spotlight.item.id}`)}`}
+                  className="mt-5 w-full"
+                >
+                  {t('land.giveThis')}
+                </ButtonLink>
+              </aside>
+            )}
+          </div>
         </div>
       </Band>
       <div className="ikat-band" aria-hidden />

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 420" width="500" height="420" role="img" aria-label="Cape of Care Logo">
+                    <defs>
+                        <!-- Curved text path centered inside the arched ribbon -->
+                        <path id="ribbonTextCurve" d="M 106 327 Q 250 282 394 327" fill="none"/>
+                        <!-- Cutout mask used exclusively in 'All White' monochrome mode so the blue background shines through the letters -->
+                        <mask id="whiteCutoutMask">
+                            <rect x="0" y="0" width="500" height="420" fill="white"/>
+                            <text font-family="'Nunito', 'Quicksand', 'Segoe UI', system-ui, -apple-system, sans-serif" font-weight="900" font-size="38" letter-spacing="0.8" fill="black">
+                                <textPath href="#ribbonTextCurve" startOffset="50%" text-anchor="middle">Cape of Care</textPath>
+                            </text>
+                        </mask>
+                    </defs>
+
+                    <!-- 1. Stylized Upright Spoon Silhouette (Bowl + Curved Handle + Parallel Left Accent Swoosh) -->
+                    <g id="spoon-group">
+                        <!-- Main Spoon Bowl & Handle -->
+                        <path id="spoon-main" d="M 222 174&#10;                               C 192 152, 184 96, 198 62&#10;                               C 208 38, 232 34, 248 48&#10;                               C 268 66, 272 118, 250 156&#10;                               C 242 170, 230 180, 222 188&#10;                               C 200 212, 192 246, 198 286" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+                        <!-- Signature Thin Parallel Accent Swoosh along Left Curve of Handle -->
+                        <path id="spoon-swoosh" d="M 206 184&#10;                               C 178 212, 168 248, 174 288" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
+                    </g>
+
+                    <!-- 2. Billowing Superhero Cape Attached to Spoon Neck -->
+                    <path id="cape-shape" d="M 244 166&#10;                           C 256 196, 286 206, 318 214&#10;                           C 350 222, 374 246, 386 276&#10;                           C 348 258, 314 252, 280 264&#10;                           C 262 270, 244 274, 232 272&#10;                           C 220 256, 212 246, 206 238&#10;                           C 212 212, 224 188, 244 166 Z" fill="#FF6B4A"/>
+
+                    <!-- 3. Upward-Arched Ribbon Banner with Swallowtail Ends & Fold Shadows -->
+                    <g id="ribbon-group">
+                        <!-- Left Swallowtail End -->
+                        <path id="ribbon-tail-left" d="M 102 310 L 42 326 L 64 348 L 52 380 L 116 356 Z" fill="#E85738"/>
+                        <!-- Right Swallowtail End -->
+                        <path id="ribbon-tail-right" d="M 398 310 L 458 326 L 436 348 L 448 380 L 384 356 Z" fill="#E85738"/>
+
+                        <!-- Left Shaded Fold Triangle (tucked under main banner) -->
+                        <path id="ribbon-fold-left" d="M 96 348 L 116 356 L 112 332 Z" fill="#C94225"/>
+                        <!-- Right Shaded Fold Triangle (tucked under main banner) -->
+                        <path id="ribbon-fold-right" d="M 404 348 L 384 356 L 388 332 Z" fill="#C94225"/>
+
+                        <!-- Main Front Arched Ribbon Band -->
+                        <path id="ribbon-front" d="M 86 294&#10;                               Q 250 246 414 294&#10;                               L 404 350&#10;                               Q 250 302 96 350 Z" fill="#FF6B4A"/>
+
+                        <!-- Curved "Cape of Care" Text -->
+                        <text id="ribbon-text" font-family="'Nunito', 'Quicksand', 'Segoe UI', system-ui, -apple-system, sans-serif" font-weight="900" font-size="38" letter-spacing="0.8" fill="#FFFFFF">
+                            <textPath href="#ribbonTextCurve" startOffset="50%" text-anchor="middle">Cape of Care</textPath>
+                        </text>
+                    </g>
+                </svg>
