@@ -27,7 +27,9 @@ A mobile-first web application for India (demo seed in **Hyderabad**) connecting
   - Amazon Rekognition (`DetectModerationLabels`)
   - Amazon Location Service v2 (Maps, Places, Routes)
   - Amazon EventBridge Scheduler (pickup timeouts)
-  - Stretch: Amazon Transcribe & Amazon SES
+  - Amazon Transcribe (speak a need in English, Telugu or Hindi)
+  - Amazon SES (urgent-need emails)
+  - Built, but the live site's AWS account cannot use Bedrock or Transcribe yet; see the status under [Deploy to AWS](#deploy-to-aws)
 - **Local Development Mode:** Local HTTP Dev Server (`local-server/`) mirroring all server-side authorization rules, conditional writes, hashed custody codes, and Hyderabad demo data without requiring an active AWS account during early development.
 
 ---
@@ -74,7 +76,7 @@ A full click-through for each role is in [docs/LOCAL_TESTING.md](docs/LOCAL_TEST
 
 The whole backend is defined in [`amplify/`](amplify/) and goes to **Mumbai (`ap-south-1`)** with AWS Amplify Gen 2. There are no servers to manage.
 
-> **Status:** live at https://main.d3m86x808szd08.amplifyapp.com since 19 December 2026. Two features depend on the AWS account: the AI drafts need Amazon Bedrock model access, and **Speak the need** needs Amazon Transcribe, which AWS's Free plan does not include. Without them, people fill in the details or type the need.
+> **Status:** live at https://main.d3m86x808szd08.amplifyapp.com since 19 December 2026. Two features are fully built but need an upgraded (paid) AWS account: the **AI drafts** (Amazon Bedrock) and **Speak the need** (Amazon Transcribe). Until then the site says so, and people fill in the details or type the need. After upgrading, set the GitHub variable `AWS_PAID_PLAN` to `true` to hide the notes.
 
 This is the short version. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has every click, check and common error.
 
@@ -132,7 +134,11 @@ Set it back to `local` when you want the demo version again.
 
 6. Work through [docs/AWS_TEST_CHECKLIST.md](docs/AWS_TEST_CHECKLIST.md).
 
-After that, every push to `main` updates the live site. The live site starts empty: sample data and the demo switcher exist only on your computer.
+#### Automatic deploys from GitHub (how the live site is set up)
+
+[`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) tests every pull request. Every push to `main` is tested, then deploys the backend and the website and checks the live site. GitHub stores no AWS keys: AWS gives each run a temporary sign-in, only for this repository's `main` branch. It uses two repository variables, `AWS_DEPLOY_ROLE_ARN` and `AMPLIFY_APP_ID`. Use this **or** the GitHub connection in step 1, not both, or every push deploys twice.
+
+With either one, every push to `main` updates the live site. The live site starts empty: sample data and the demo switcher exist only on your computer.
 
 ## Teardown
 

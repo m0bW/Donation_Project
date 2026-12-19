@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
 import { VOICE_LANGUAGES, VOICE_MAX_SECONDS, type VoiceLanguage } from '../../shared/ai';
 import { Button, Notice, Spinner, inputClass } from './ui';
-import { RUNTIME_MODE, api } from '../lib/api';
+import { NEEDS_AWS_UPGRADE, RUNTIME_MODE, api } from '../lib/api';
 import { useI18n } from '../i18n';
 
 /**
@@ -224,6 +224,7 @@ export function VoiceNeedInput({
           {t('voice.listening')}
         </p>
       )}
+      {NEEDS_AWS_UPGRADE && <p className="text-sm text-ink-600">{t('upgrade.voice')}</p>}
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
     </div>
   );

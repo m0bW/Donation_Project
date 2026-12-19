@@ -26,7 +26,7 @@ import {
   cx,
   inputClass,
 } from '../components/ui';
-import { ApiError, api, fileToDataUrl } from '../lib/api';
+import { ApiError, api, fileToDataUrl, NEEDS_AWS_UPGRADE } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
 type Phase = 'photo' | 'checking' | 'drafting' | 'review' | 'published';
@@ -278,6 +278,11 @@ export function NewListingPage() {
         <Notice tone="info" className="mb-6">
           {t('give.offerBanner', { org: offer.orgName, item: offer.itemTitle })}
           {form.category !== offer.category && ' (Change the category back to match, or it will be listed for any home.)'}
+        </Notice>
+      )}
+      {NEEDS_AWS_UPGRADE && (
+        <Notice tone="info" className="mb-6">
+          {t('upgrade.ai')}
         </Notice>
       )}
       <Stepper current={stepIndex} />

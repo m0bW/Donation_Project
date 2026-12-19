@@ -152,16 +152,23 @@ async function startVoiceTranscription(event: ResolverEvent, caller: Caller) {
 
   const jobId = `${jobPrefix(caller)}${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
   const ext = audioKey.split('.').pop()!.toLowerCase();
-  await transcribe.send(
-    new StartTranscriptionJobCommand({
-      TranscriptionJobName: jobId,
-      LanguageCode: language,
-      Media: { MediaFileUri: `s3://${Bucket}/${audioKey}` },
-      MediaFormat: MEDIA_FORMAT[ext],
-      OutputBucketName: Bucket,
-      OutputKey: transcriptKey(jobId),
-    }),
-  );
+  try {
+    await transcribe.send(
+      new StartTranscriptionJobCommand({
+        TranscriptionJobName: jobId,
+        LanguageCode: language,
+        Media: { MediaFileUri: `s3://${Bucket}/${audioKey}` },
+        MediaFormat: MEDIA_FORMAT[ext],
+        OutputBucketName: Bucket,
+        OutputKey: transcriptKey(jobId),
+      }),
+    );
+  } catch (err) {
+    console.error('Transcribe could not start', err);
+    // Nothing will read this clip now, so do not keep it.
+    await s3.send(new DeleteObjectCommand({ Bucket, Key: audioKey })).catch(() => {});
+    throw new Error('Speaking a need is not switched on for this AWS account yet. Type the need instead.');
+  }
   return { jobId };
 }
 
