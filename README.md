@@ -13,6 +13,7 @@
   <img src="https://img.shields.io/badge/React-19-24337A?logo=react&logoColor=white" alt="React 19">
   <img src="https://img.shields.io/badge/TypeScript-5-24337A?logo=typescript&logoColor=white" alt="TypeScript 5">
   <img src="https://img.shields.io/badge/AWS-Amplify_Gen_2-E3A92B" alt="AWS Amplify Gen 2">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-3C7A4C" alt="MIT license"></a>
 </p>
 
 **Cape of Care helps people in Hyderabad give things they no longer use to children's homes that need them.** A verified home posts exactly what it is short of, a neighbour offers it, an adult volunteer carries it, and everyone can follow it to the door.
@@ -25,7 +26,7 @@ It takes six kinds of items: **clothes, books, toys, stationery, blankets and ut
 - [Features](#features) · [How it works](#how-it-works) · [Safety and trust](#safety-and-trust)
 - [Architecture](#architecture) · [Tech stack](#tech-stack) · [Project structure](#project-structure)
 - [Run it on your computer](#run-it-on-your-computer) · [Testing](#testing) · [Deploy to AWS](#deploy-to-aws) · [Android app](#android-app)
-- [Current status](#current-status) · [Teardown](#teardown) · [More documentation](#more-documentation)
+- [Current status](#current-status) · [Teardown](#teardown) · [More documentation](#more-documentation) · [License](#license)
 
 ## Try it
 
@@ -421,3 +422,7 @@ A day later, check **Billing → Bills** to confirm that nothing is still being 
 | [LIVE_TRACKING_PLAN.md](docs/LIVE_TRACKING_PLAN.md) | How live tracking works and why |
 | [DESIGN.md](docs/DESIGN.md) | Colours, type, logo and layout |
 | [ROADMAP.md](docs/ROADMAP.md) | The phases the project was built in |
+
+## License
+
+Cape of Care is open source under the [MIT License](LICENSE). You may use, change and share it, as long as you keep the copyright notice.
