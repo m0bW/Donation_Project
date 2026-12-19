@@ -36,6 +36,7 @@ import {
   type ResolverEvent,
   firstIssue,
   getCaller,
+  operationName,
   getDataClient,
   jsonArg,
   requireGroup,
@@ -794,7 +795,7 @@ async function getImpactSummary(event: ResolverEvent) {
 }
 
 export const handler = async (event: ResolverEvent) => {
-  switch (event.info.fieldName) {
+  switch (operationName(event)) {
     case 'verifyCertificate':
       return verifyCertificate(event);
     case 'getImpactSummary':
@@ -821,7 +822,7 @@ export const handler = async (event: ResolverEvent) => {
       return getMeLambda(event, getCaller(event));
     case 'listListingsView':
       return listListingsViewLambda(event, event.identity && (event.identity as { sub?: string }).sub ? getCaller(event) : null);
-    case 'updateVolunteerProfile':
+    case 'saveVolunteerProfile':
       return updateVolunteerProfileLambda(event, getCaller(event));
     case 'reserveListing':
       return reserveListingLambda(event, getCaller(event));
@@ -829,9 +830,9 @@ export const handler = async (event: ResolverEvent) => {
       return acceptDeliveryRequestLambda(event, getCaller(event));
     case 'listDeliveryFeed':
       return listDeliveryFeedLambda(event, getCaller(event));
-    case 'createSession':
+    case 'createSessionSecure':
       return createSessionLambda(event, getCaller(event));
-    case 'listSessions':
+    case 'listSessionsView':
       return listSessionsLambda(event, event.identity ? getCaller(event) : null);
     case 'requestVolunteerApproval':
       return requestVolunteerApprovalLambda(event, getCaller(event));
@@ -847,7 +848,7 @@ export const handler = async (event: ResolverEvent) => {
       return issueCertificateLambda(getCaller(event));
     case 'getHomeTasks':
       return getHomeTasksLambda(getCaller(event));
-    case 'listNotifications':
+    case 'listMyNotifications':
       return listNotificationsLambda(getCaller(event));
     case 'markNotificationsRead':
       return markNotificationsReadLambda(event, getCaller(event));
@@ -871,9 +872,9 @@ export const handler = async (event: ResolverEvent) => {
       return listOffersLambda(getCaller(event));
     case 'respondToOffer':
       return respondToOfferLambda(event, getCaller(event));
-    case 'createReport':
+    case 'createReportSecure':
       return createReportLambda(event, getCaller(event));
-    case 'listReports':
+    case 'listReportsView':
       return listReportsLambda();
     case 'resolveReport':
       return resolveReportLambda(event, getCaller(event));
@@ -885,7 +886,7 @@ export const handler = async (event: ResolverEvent) => {
       return listStuckDeliveriesLambda();
     case 'getPooledRoute':
       return getPooledRouteLambda(getCaller(event));
-    case 'listVolunteerApprovals':
+    case 'listVolunteerApprovalsView':
       return listVolunteerApprovalsLambda(getCaller(event));
     case 'listSessionBookings':
       return listSessionBookingsLambda(event, getCaller(event));
@@ -923,6 +924,6 @@ export const handler = async (event: ResolverEvent) => {
       getCaller(event);
       return geocodeAddressLambda(event);
     default:
-      throw new Error(`Unknown operation ${event.info.fieldName}`);
+      throw new Error(`Unknown operation ${operationName(event)}`);
   }
 };

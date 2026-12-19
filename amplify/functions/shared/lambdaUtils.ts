@@ -20,6 +20,15 @@ export function getDataClient(): Promise<DataClient> {
   return clientPromise;
 }
 
+/**
+ * Name of the operation being called. Amplify's generated resolvers send `{ typeName, fieldName, arguments,
+ * identity, ... }` with no `info`; a direct AppSync Lambda resolver sends `info.fieldName` instead.
+ */
+export function operationName(event: ResolverEvent): string {
+  const e = event as unknown as { fieldName?: string; info?: { fieldName?: string } };
+  return e.fieldName ?? e.info?.fieldName ?? '';
+}
+
 export interface Caller {
   sub: string;
   username: string;

@@ -14,7 +14,7 @@ import { useT } from '../i18n';
 import { rememberDevCode } from './VerifyEmailPage';
 import { PinPicker } from '../components/PinPicker';
 import { setStoredToken } from '../lib/api';
-import { api } from '../lib/api';
+import { api, RUNTIME_MODE } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
 const ROLE_INFO: Record<SelfAssignableRole, { label: string; body: string; Icon: typeof PackageOpen }> = {
@@ -482,7 +482,9 @@ export function AuthPage() {
               <p className="text-center text-[15px]">
                 <TextLink to="/forgot-password">{t('auth.forgot')}</TextLink>
               </p>
-              <p className="text-center text-xs text-ink-500">Demo accounts use the password DemoPass123!, or pick a person from the demo switcher.</p>
+              {RUNTIME_MODE === 'local' && (
+                <p className="text-center text-xs text-ink-500">Demo accounts use the password DemoPass123!, or pick a person from the demo switcher.</p>
+              )}
             </>
           )}
         </form>

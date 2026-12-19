@@ -54,7 +54,7 @@ Open http://localhost:5173. The first start fills the app with sample homes, nee
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the website (port 5173) and the local API (port 8787) |
-| `npm test` | Runs the 104 automated tests |
+| `npm test` | Runs the 109 automated tests |
 | `npm run typecheck` | Checks the types of the app and the AWS backend |
 | `npm run build` | Builds the website into `dist/` |
 
@@ -74,7 +74,7 @@ A full click-through for each role is in [docs/LOCAL_TESTING.md](docs/LOCAL_TEST
 
 The whole backend is defined in [`amplify/`](amplify/) and goes to **Mumbai (`ap-south-1`)** with AWS Amplify Gen 2. There are no servers to manage.
 
-> **Status:** the AWS backend is written and passes its type checks, but it has not been deployed to a real AWS account yet. Expect a few fixes the first time.
+> **Status:** live at https://main.d3m86x808szd08.amplifyapp.com since 19 December 2026. Two features depend on the AWS account: the AI drafts need Amazon Bedrock model access, and **Speak the need** needs Amazon Transcribe, which AWS's Free plan does not include. Without them, people fill in the details or type the need.
 
 This is the short version. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has every click, check and common error.
 

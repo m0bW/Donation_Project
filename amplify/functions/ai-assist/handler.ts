@@ -34,6 +34,7 @@ import {
   type ResolverEvent,
   firstIssue,
   getCaller,
+  operationName,
   getDataClient,
   requireGroup,
   unwrap,
@@ -204,7 +205,7 @@ async function getVoiceTranscription(event: ResolverEvent, caller: Caller) {
 
 export const handler = async (event: ResolverEvent) => {
   const caller = getCaller(event);
-  switch (event.info.fieldName) {
+  switch (operationName(event)) {
     case 'analyzeListingPhoto':
       return analyzeListingPhoto(event, caller);
     case 'proposeNeedKit':
@@ -218,6 +219,6 @@ export const handler = async (event: ResolverEvent) => {
     case 'matchNeedsForListing':
       return matchNeedsForListing(event);
     default:
-      throw new Error(`Unknown operation ${event.info.fieldName}`);
+      throw new Error(`Unknown operation ${operationName(event)}`);
   }
 };

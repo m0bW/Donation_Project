@@ -208,8 +208,8 @@ The local server returns joined data (names, photos, the trip) in one call. The 
 | `getMe` (new) | the user with roles merged from Cognito groups, their volunteer profile, their homes and trust summary; or `needsProfile: true` for a brand-new account |
 | `listListingsView` (new) | listings with 15-minute photo links; `scope: "mine"` for your own |
 | `getRequestDetail`, `listMyRequests` | the full delivery view: item, photos, people's names, need, trip and (to those allowed) the pickup address |
-| `listSessions`, `listVolunteerApprovals`, `listSessionBookings` | home names, seats left, your booking, volunteer names and hours |
-| `listReports`, `listUsersAdmin`, `listStuckDeliveries`, `listOffers`, `listDeliveryFeed` | the names, counts and photos the admin, home and volunteer screens show |
+| `listSessionsView`, `listVolunteerApprovalsView`, `listSessionBookings` | home names, seats left, your booking, volunteer names and hours |
+| `listReportsView`, `listUsersAdmin`, `listStuckDeliveries`, `listOffers`, `listDeliveryFeed` | the names, counts and photos the admin, home and volunteer screens show |
 
 `amplify/backend.ts` lets the secure Lambda read `listings/*` from S3 to make those photo links, and sets the Cognito password rule to "at least 8 characters", the same as the app's forms.
 
