@@ -26,6 +26,7 @@ import {
   Section,
   Spinner,
   ToggleChip,
+  UrgencyBadge,
   inputClass,
 } from '../components/ui';
 import { ApiError, api, type VolunteerPublicSummary } from '../lib/api';
@@ -139,6 +140,7 @@ function FeedCard({ item, onClaim, claiming }: { item: DeliveryFeedItem; onClaim
     <li className="grid gap-4 rounded-[var(--radius-card)] bg-white p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="min-w-0">
         <div className="mb-1 flex flex-wrap gap-x-4 gap-y-1">
+          {item.need.urgency === 'high' && <UrgencyBadge urgency="high" />}
           {item.areaMatch && item.slotMatch ? (
             <Badge tone="neem">Fits your area and time</Badge>
           ) : (

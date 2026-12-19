@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Express, Response } from 'express';
 import { needKitRequestSchema } from '../../shared/ai';
-import { containsProhibitedContent, createNeedSchema, updateNeedItemSchema } from '../../shared/schemas';
+import { containsProhibitedContent, createNeedSchema, updateNeedItemSchema, updateNeedPrioritySchema } from '../../shared/schemas';
 import { findGovernmentId } from '../../shared/safety';
 import type { Need, NeedItem, Organisation, User } from '../../shared/types';
 import type { AiProvider } from '../aiProvider';
@@ -12,8 +12,12 @@ import { pickUrgentAlertRecipients, urgentNeedEmail, urgentNeedNotification } fr
 import { notify } from '../notifications';
 import { sendLocalEmail } from '../mailer';
 
-/** Phase 10: a high-urgency need alerts nearby delivery volunteers (in-app; email if they opted in). */
+/**
+ * Phase 10: an urgent need alerts nearby delivery volunteers (in-app; email if they opted in).
+ * Once per need, so switching the priority back and forth can't alert people again.
+ */
 function alertNearbyVolunteers(store: LocalStore, org: Organisation, need: Need, items: NeedItem[]) {
+  if (need.urgency !== 'high' || need.urgentAlertedAt) return 0;
   const state = store.getState();
   const candidates = state.volunteerProfiles.map((vp) => {
     const u = state.users.find((x) => x.id === vp.userId);
@@ -32,6 +36,7 @@ function alertNearbyVolunteers(store: LocalStore, org: Organisation, need: Need,
   });
   const recipients = pickUrgentAlertRecipients(org, candidates, [org.ownerId]);
   if (!recipients.length) return 0;
+  need.urgentAlertedAt = new Date().toISOString();
   const info = { homeName: org.name, homeArea: org.area, needTitle: need.title, items };
   notify(store, recipients.map((r) => r.userId), urgentNeedNotification(info));
   for (const r of recipients.filter((x) => x.sendEmail && x.email)) {
@@ -139,8 +144,25 @@ export function registerNeedRoutes(app: Express, store: LocalStore, ai: AiProvid
     state.needs.unshift(newNeed);
     state.needItems.push(...newItems);
     store.save();
-    const alerted = newNeed.urgency === 'high' ? alertNearbyVolunteers(store, gate.org, newNeed, newItems) : 0;
+    const alerted = alertNearbyVolunteers(store, gate.org, newNeed, newItems);
     res.status(201).json({ need: newNeed, items: newItems, alerted });
+  });
+
+  // Change the priority of a posted need. Making it urgent alerts nearby volunteers, once per need.
+  app.patch('/api/needs/:id/priority', requireAuth, (req: AuthenticatedRequest, res) => {
+    const parsed = updateNeedPrioritySchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? 'Invalid priority');
+    const state = store.getState();
+    const need = state.needs.find((n) => n.id === req.params.id);
+    if (!need) return fail(res, 404, 'Need not found.');
+    const gate = checkApprovedOrgOwner(store, req.currentUser!, need.orgId, 'PostNeed');
+    if (!gate.ok) return fail(res, gate.status, gate.error);
+    if (need.status !== 'open') return fail(res, 409, 'Only an open need can change priority.');
+
+    need.urgency = parsed.data.urgency;
+    const alerted = alertNearbyVolunteers(store, gate.org, need, state.needItems.filter((i) => i.needId === need.id));
+    store.save();
+    res.json({ need, alerted });
   });
 
   // Flow 3: one sentence -> proposed NeedItem[] (never saved; the org edits then publishes via POST /api/needs).

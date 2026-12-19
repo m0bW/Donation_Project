@@ -165,7 +165,7 @@ Nothing to turn on. The `ai-assist` Lambda starts the jobs with its own permissi
 
 ### 2.6 Amazon SES: the sender for urgent-need emails (optional)
 
-When a home posts a high-urgency need, nearby delivery volunteers always get an in-app alert. Volunteers who tick **Email me when a home near me posts an urgent need** also get an email, but only if you set a sender. Skip this step and everything else still works.
+When a home posts an **Urgent** need, or raises a posted need to Urgent, nearby delivery volunteers always get an in-app alert. Volunteers who tick **Email me when a home near me posts an urgent need** also get an email, but only if you set a sender. Skip this step and everything else still works.
 
 1. **Amazon SES → Identities → Create identity → Email address.** Enter the address the emails should come from (for example a Gmail you own). Open the link AWS sends to it. Wait until the status is **Verified**.
 2. **Sandbox limit:** a new SES account can only send **to** verified addresses too. For testing, verify the volunteer test account's email the same way. For real users, **SES → Account dashboard → Request production access** (AWS usually answers within a day).
@@ -278,7 +278,7 @@ Set `VITE_LOCATION_API_KEY` (Part 7.2). `LiveMap` and `RouteMap` switch to Amazo
 |---|---|---|
 | **Speak the need** (home's **Post a need**) | The browser records up to 60 seconds and uploads it to `voice/<identity id>/` in S3. `startVoiceTranscription` starts an Amazon Transcribe job in the chosen language; the page asks `getVoiceTranscription` every 2.5 seconds. When the text is ready the Lambda deletes the clip, the transcript file and the job, and the words fill the need sentence. | The browser's own speech recognition writes the words as you speak (Chrome or Edge; it sends the audio to the browser maker). Other browsers show "type the need instead". |
 | **Need kit from Telugu or Hindi** | Bedrock is told the sentence may be in English, Telugu or Hindi and answers with English item names. | The offline simulator knows a few common Telugu and Hindi words and digits. |
-| **Urgent-need alerts** | `createNeedSecure` with urgency **high** notifies up to 25 delivery volunteers within 10 km of the home (in-app), and emails those who opted in through SES (2.6). An email failure never stops the need from being published. | Same people, same in-app alert. Emails are not sent; the server console prints `[email, not sent in local mode]` instead. |
+| **Urgent-need alerts** | `createNeedSecure` with priority **Urgent** (stored as `urgency: high`), or `setNeedPriority` raising a posted need to it, notifies once per need up to 25 delivery volunteers within 10 km of the home (in-app), and emails those who opted in through SES (2.6). An email failure never stops the need from being published. | Same people, same in-app alert. Emails are not sent; the server console prints `[email, not sent in local mode]` instead. |
 
 Only the home's own approved staff can start a transcription, and a job can only be read by the person who started it.
 
@@ -389,7 +389,7 @@ Work through this list. After each fix, the running `ampx sandbox` redeploys on 
 
 **Voice and urgent alerts** (Phase 10)
 - [ ] As home staff, choose **తెలుగు** or **हिन्दी**, **Speak the need**, say a need, **Stop**. Within about 30 seconds the words appear in the sentence; **Propose items** gives English item names. **Amazon Transcribe → Transcription jobs** shows no leftover job afterwards, and the bucket has nothing left under `voice/` or `voice-transcripts/`.
-- [ ] A volunteer near the home with deliveries ticked, and **Email me…** on: publish a need with urgency **High**. The home sees "N nearby volunteers were alerted", the volunteer gets the bell notification and, if 2.6 is done and the address is verified, the email.
+- [ ] A volunteer near the home with deliveries ticked, and **Email me…** on: publish an **Urgent** need. The home sees "N nearby volunteers were alerted", the volunteer gets the bell notification and, if 2.6 is done and the address is verified, the email.
 - [ ] A **Medium** need alerts nobody.
 
 **Volunteering**

@@ -14,6 +14,7 @@ import type {
   User,
   VolunteerProfile,
 } from './types';
+import { NEED_PRIORITY_RANK } from './constants';
 
 export const DEFAULT_DELIVERY_MATCH_RADIUS_KM = 6;
 
@@ -168,6 +169,9 @@ export function buildDeliveryFeed(params: {
     const aBoth = a.areaMatch && a.slotMatch ? 1 : 0;
     const bBoth = b.areaMatch && b.slotMatch ? 1 : 0;
     if (aBoth !== bBoth) return bBoth - aBoth;
+    // Among pickups that suit the volunteer equally, the home's urgent needs come first, then the nearest.
+    const byPriority = (NEED_PRIORITY_RANK[a.need.urgency] ?? 1) - (NEED_PRIORITY_RANK[b.need.urgency] ?? 1);
+    if (byPriority !== 0) return byPriority;
     return a.distanceKm - b.distanceKm;
   });
 

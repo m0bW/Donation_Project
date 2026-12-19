@@ -99,3 +99,8 @@ export const CONDITION_LABELS: Record<ItemCondition, string> = {
   good: 'Good',
   fair: 'Fair',
 };
+
+/** Need priority (stored as `urgency`), most urgent first: Urgent, Soon, When possible. */
+export const NEED_PRIORITIES = ['high', 'medium', 'low'] as const;
+/** Sort order: lower comes first. */
+export const NEED_PRIORITY_RANK: Record<(typeof NEED_PRIORITIES)[number], number> = { high: 0, medium: 1, low: 2 };

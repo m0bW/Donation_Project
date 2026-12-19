@@ -123,7 +123,10 @@ export interface Need {
   id: string;
   orgId: string;
   title: string;
+  /** The home's priority for this need: high = Urgent, medium = Soon, low = When possible. */
   urgency: NeedUrgency;
+  /** When volunteers were alerted that this need is urgent. They are alerted once per need. */
+  urgentAlertedAt?: string;
   status: NeedStatus;
   aiAssisted?: boolean;
   isDemo?: boolean;

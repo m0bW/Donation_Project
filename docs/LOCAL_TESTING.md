@@ -52,8 +52,9 @@ Tick each line. Run it once at desktop width and once on a phone (or the browser
 ### Approved organisation: Lakshmi Devi (Sneha Staff)
 - [ ] **Post a need**: type "School kits for 15 children" → **Propose items** → edit a quantity → **Publish need**. It appears under Your needs with a progress bar.
 - [ ] **Speak the need** (Chrome or Edge): pick **తెలుగు**, **हिन्दी** or English, press the button, say "20 మంది పిల్లలకు చలి దుప్పట్లు కావాలి" or "School kits for 15 children", press **Stop**. The words fill the sentence; **Propose items** gives English items. (Locally the browser writes the words; on AWS, Amazon Transcribe does.)
-- [ ] Publish a need with urgency **High** (the "Winter blankets for 20 kids" example is high): the page says "2 nearby volunteers were alerted". Karthik and Fatima get a bell notification; the API terminal prints the email Karthik would get, because he opted in. (After pulling this change, **Reset demo data** once so Karthik's opt-in is in your data.)
+- [ ] Under **How soon do you need it?** choose **Urgent** and publish a need (the "Winter blankets for 20 kids" example is urgent by itself): the page says "2 nearby volunteers were alerted". Karthik and Fatima get a bell notification; the API terminal prints the email Karthik would get, because he opted in. (After pulling this change, **Reset demo data** once so Karthik's opt-in is in your data.)
 - [ ] Try "cash support for 20 children": refused (no money, food or medicine).
+- [ ] Under **Your needs**, change a need's **Priority** to **Urgent**: it moves to the top and nearby volunteers are alerted (once per need, however often you switch). Donors see it first on the Needs page; volunteers see an **Urgent** badge on its pickups, above less urgent ones.
 - [ ] Change a **Wanted** quantity and **Save**; setting it below what's pledged is refused.
 - [ ] **Find items for this** on a need item → Matches → **Reserve for this need**. The progress bar's pledged count goes up.
 - [ ] **Volunteer sessions**: **Post a session** for a future date. The past "Art and craft afternoon" shows Rohit; **Confirm hours**.
@@ -113,7 +114,7 @@ Tick each line. Run it once at desktop width and once on a phone (or the browser
 - [ ] **Bell**: reserving, claiming, picking up, delivering, chat messages, approvals and offers each ring the bell for the other people involved. *Mark all read* clears the count.
 - [ ] **Language**: the picker in the header switches English, తెలుగు and हिन्दी; the choice is remembered.
 - [ ] **First visit**: in a private window, the three-step guide opens once; *How it works* in the footer reopens it.
-- [ ] **Search**: Give and Needs pages filter by words, category and area (Needs also by urgency); the filters stay in the address bar.
+- [ ] **Search**: Give and Needs pages filter by words, category and area (Needs also by priority); the filters stay in the address bar.
 - [ ] **I can give this** (on any need that is still short): the give form opens with the home named; after posting, the home sees the offer on its Home and Organisation pages and can accept or decline. Accepting creates the delivery.
 - [ ] **Change your mind**: a donor can edit or withdraw an unreserved item from *Your items*; on a delivery page, the donor or home can cancel, the volunteer can hand a pickup back, and the home can reset a locked code.
 - [ ] **Homes** can close a need early and reopen it.

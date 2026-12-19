@@ -651,6 +651,10 @@ export const awsApi: Api = {
     needItem: await mutate<NeedItem>('updateNeedItemSecure', { id: 'ID!', title: 'String', quantityWanted: 'Int' }, { id, ...payload }),
   }),
 
+  setNeedPriority: async (id, urgency) => {
+    const res = await mutate<{ need: Need; alerted: number }>('setNeedPriority', { needId: 'ID!', urgency: 'String!' }, { needId: id, urgency });
+    return { need: tidy(res.need), alerted: res.alerted };
+  },
   closeNeed: async (id) => ({ need: tidy(await mutate<Need>('setNeedStatus', { needId: 'ID!', open: 'Boolean!' }, { needId: id, open: false })) }),
   reopenNeed: async (id) => ({ need: tidy(await mutate<Need>('setNeedStatus', { needId: 'ID!', open: 'Boolean!' }, { needId: id, open: true })) }),
 

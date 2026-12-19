@@ -4,11 +4,13 @@ import {
   ALLOWED_CATEGORIES,
   CATEGORY_LABELS,
   MAX_KIT_ITEMS,
+  NEED_PRIORITIES,
+  NEED_PRIORITY_RANK,
   type AllowedCategory,
 } from '../../shared/constants';
 import { Navigate } from 'react-router-dom';
 import { createNeedSchema } from '../../shared/schemas';
-import type { Need, NeedItem, Organisation } from '../../shared/types';
+import type { Need, NeedItem, NeedUrgency, Organisation } from '../../shared/types';
 import { ActiveRequestsSection } from '../components/ActiveRequestsSection';
 import { PinPicker } from '../components/PinPicker';
 import { VoiceNeedInput } from '../components/VoiceNeedInput';
@@ -25,6 +27,7 @@ import {
   Panel,
   SetuBar,
   TextLink,
+  ToggleChip,
   UrgencyBadge,
   inputClass,
 } from '../components/ui';
@@ -32,7 +35,6 @@ import { api, type OfferView } from '../lib/api';
 import { useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 
-type Urgency = 'low' | 'medium' | 'high';
 interface KitRow {
   key: string;
   category: AllowedCategory;
@@ -62,7 +64,9 @@ function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () =
   const [sentence, setSentence] = useState('');
   const [rows, setRows] = useState<KitRow[] | null>(null);
   const [title, setTitle] = useState('');
-  const [urgency, setUrgency] = useState<Urgency>('medium');
+  const [urgency, setUrgency] = useState<NeedUrgency>('medium');
+  // Once the home picks a priority itself, the AI's suggestion no longer replaces it.
+  const [priorityPicked, setPriorityPicked] = useState(false);
   const [aiAssisted, setAiAssisted] = useState(false);
   const [note, setNote] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +83,7 @@ function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () =
       if (res.ok) {
         setRows(res.proposal.items.map((i) => newRow(i)));
         setTitle(res.proposal.title);
-        setUrgency(res.proposal.urgency);
+        if (!priorityPicked) setUrgency(res.proposal.urgency);
         setAiAssisted(true);
         setNote({ tone: 'success', text: `${res.proposal.items.length} items proposed. Change anything before publishing.` });
       } else {
@@ -119,6 +123,8 @@ function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () =
       setRows(null);
       setSentence('');
       setTitle('');
+      setUrgency('medium');
+      setPriorityPicked(false);
       setNote({
         tone: 'success',
         text: res.alerted ? t('org.alerted', { n: res.alerted }) : 'Need published. Donors can see it now.',
@@ -167,6 +173,19 @@ function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () =
           <VoiceNeedInput orgId={org.id} disabled={drafting} onText={(text) => setSentence(text.slice(0, 240))} />
         </div>
       )}
+      {approved && (
+        <fieldset className="mt-5">
+          <legend className="type-compact mb-2 text-[15px] text-ink-800">{t('priority.ask')}</legend>
+          <div className="flex flex-wrap gap-2">
+            {NEED_PRIORITIES.map((p) => (
+              <ToggleChip key={p} active={urgency === p} onClick={() => { setUrgency(p); setPriorityPicked(true); }}>
+                {t(`urgency.${p}`)}
+              </ToggleChip>
+            ))}
+          </div>
+          <p className="mt-2 text-sm text-ink-500">{t(`priority.hint.${urgency}`)}</p>
+        </fieldset>
+      )}
       {approved && !rows && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-ink-500">Try:</span>
@@ -190,18 +209,9 @@ function KitBuilder({ org, onPublished }: { org: Organisation; onPublished: () =
 
       {rows && (
         <div className="mt-5 space-y-4 border-t border-wash-200 pt-5">
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
-            <Field label="Need title" htmlFor="need-title">
-              <input id="need-title" className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} />
-            </Field>
-            <Field label="Urgency" htmlFor="need-urgency">
-              <select id="need-urgency" className={inputClass} value={urgency} onChange={(e) => setUrgency(e.target.value as Urgency)}>
-                <option value="high">Urgent</option>
-                <option value="medium">Soon</option>
-                <option value="low">When possible</option>
-              </select>
-            </Field>
-          </div>
+          <Field label="Need title" htmlFor="need-title">
+            <input id="need-title" className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} />
+          </Field>
 
           <div>
             <div className="mb-2 hidden grid-cols-[10rem_minmax(0,1fr)_6rem_2.75rem] gap-2 px-1 text-xs font-semibold text-ink-500 md:grid">
@@ -346,6 +356,54 @@ function EditableItem({ item, canEdit, onSaved }: { item: NeedItem; canEdit: boo
   );
 }
 
+/** Change the priority of a need that is already posted. */
+function NeedPrioritySelect({ need, onChanged }: { need: Need; onChanged: () => Promise<void> }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+
+  const change = async (urgency: NeedUrgency) => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await api.setNeedPriority(need.id, urgency);
+      setNote({ tone: 'success', text: res.alerted ? t('priority.alerted', { n: res.alerted }) : t('priority.saved') });
+      await onChanged();
+    } catch (err) {
+      setNote({ tone: 'error', text: err instanceof Error ? err.message : 'Could not change the priority.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="type-compact text-sm text-ink-500" htmlFor={`priority-${need.id}`}>
+        {t('priority.label')}
+        <span className="sr-only"> for {need.title}</span>
+      </label>
+      <select
+        id={`priority-${need.id}`}
+        className="h-9 rounded-[var(--radius-control)] border border-wash-300 bg-white px-2 text-[15px] focus:border-neel-600 focus:outline-none"
+        value={need.urgency}
+        disabled={busy}
+        onChange={(e) => void change(e.target.value as NeedUrgency)}
+      >
+        {NEED_PRIORITIES.map((p) => (
+          <option key={p} value={p}>
+            {t(`urgency.${p}`)}
+          </option>
+        ))}
+      </select>
+      {note && (
+        <span role={note.tone === 'error' ? 'alert' : 'status'} className={`text-sm ${note.tone === 'error' ? 'text-manjistha-700' : 'text-ink-700'}`}>
+          {note.text}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function OrgDashboard() {
   const t = useT();
   const { user, organisations, loading: authLoading } = useAuth();
@@ -368,7 +426,13 @@ export function OrgDashboard() {
   if (authLoading) return <Spinner label="…" />;
   if (!user || !user.roles.includes('organisation') || !org) return <Navigate to="/register-home" replace />;
 
-  const myNeeds = needs.filter((n) => n.orgId === org.id);
+  // Open needs first, most urgent at the top.
+  const myNeeds = needs
+    .filter((n) => n.orgId === org.id)
+    .sort(
+      (a, b) =>
+        Number(a.status !== 'open') - Number(b.status !== 'open') || NEED_PRIORITY_RANK[a.urgency] - NEED_PRIORITY_RANK[b.urgency],
+    );
 
   return (
     <>
@@ -417,6 +481,7 @@ export function OrgDashboard() {
                   </ul>
                   {org.status === 'approved' && n.status !== 'fulfilled' && (
                     <div className="mt-4 flex flex-wrap items-center gap-3">
+                      {n.status === 'open' && <NeedPrioritySelect need={n} onChanged={load} />}
                       {n.status === 'closed' && <Badge>Closed: hidden from donors</Badge>}
                       <Button
                         size="sm"

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, Building2, EyeOff, HandHeart, KeyRound, LockKeyhole, PackageOpen, type LucideProps } from 'lucide-react';
-import { ALLOWED_CATEGORIES } from '../../shared/constants';
+import { ALLOWED_CATEGORIES, NEED_PRIORITY_RANK } from '../../shared/constants';
 import type { ImpactSummary } from '../../shared/impact';
 import type { Need, NeedItem, Organisation } from '../../shared/types';
 import { NeedCard } from '../components/cards';
@@ -11,7 +11,6 @@ import { useT } from '../i18n';
 import type { MessageKey } from '../i18n/en';
 import { api } from '../lib/api';
 
-const URGENCY_RANK = { high: 0, medium: 1, low: 2 } as const;
 const stillNeeded = (i: NeedItem) => Math.max(0, i.quantityWanted - Math.max(i.quantityPledged, i.quantityReceived));
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -69,7 +68,7 @@ export function LandingPage() {
     () =>
       needs
         .filter((n) => n.status === 'open' && items.some((i) => i.needId === n.id && stillNeeded(i) > 0))
-        .sort((a, b) => URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency]),
+        .sort((a, b) => NEED_PRIORITY_RANK[a.urgency] - NEED_PRIORITY_RANK[b.urgency]),
     [needs, items],
   );
   // The single most pressing item, shown as proof in the hero.
