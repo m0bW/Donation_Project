@@ -46,6 +46,16 @@ Surfaces are plain white. Neutrals are indigo-tinted, never grey-black.
 - No drop shadows. Elevation comes from white on wash.
 - Rules (1px `#D5DAEA`) separate sections. Boxes are only for real objects.
 
+## Logo
+
+A spoon wearing a cape, over a ribbon with the name.
+
+- **Full logo** (`public/brand/cape-of-care-logo.svg`): the spoon is white, so use it only on neel, and large enough to
+  read the ribbon (about 280px wide). Used on the desktop landing page.
+- **Mark** (`BrandMark` in `src/components/Brand.tsx`): the spoon and cape without the ribbon. Used in the masthead and on
+  the volunteer certificate, always on neel.
+- **Tab icon** (`public/favicon.svg`): the mark on a neel tile.
+
 ## Layout
 
 ```

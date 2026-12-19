@@ -19,6 +19,7 @@ import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n';
 import { api, RUNTIME_MODE, type DemoPersona } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { BrandMark } from './Brand';
 import { Guide, guideSeen } from './Guide';
 import { LanguagePicker, NotificationBell } from './chrome';
 import { cx } from './ui';
@@ -60,24 +61,12 @@ function useNav(): { primary: NavItem[]; secondary: NavItem[] } {
   return { primary, secondary };
 }
 
-/** Wordmark: a stepped ikat diamond, the same shape as the band. */
+/** The logo mark and the name. The ribbon version of the logo is too small to read at this size. */
 function Wordmark() {
   const { user } = useAuth();
   return (
-    <Link to={user ? '/home' : '/'} className="flex items-center gap-2.5" aria-label="Cape of Care home">
-      <svg viewBox="0 0 14 14" className="h-7 w-7 shrink-0" shapeRendering="crispEdges" aria-hidden>
-        <g fill="#b23a2e">
-          <rect x="5" y="0" width="4" height="2" />
-          <rect x="3" y="2" width="8" height="2" />
-          <rect x="1" y="4" width="12" height="6" />
-          <rect x="3" y="10" width="8" height="2" />
-          <rect x="5" y="12" width="4" height="2" />
-        </g>
-        <g fill="#e3a92b">
-          <rect x="6" y="4" width="2" height="6" />
-          <rect x="4" y="6" width="6" height="2" />
-        </g>
-      </svg>
+    <Link to={user ? '/home' : '/'} className="flex items-center gap-1.5" aria-label="Cape of Care home">
+      <BrandMark className="h-10 w-10 shrink-0 lg:h-12 lg:w-12" />
       <span className="type-display text-[1.375rem] text-white">Cape of Care</span>
     </Link>
   );
