@@ -11,15 +11,15 @@ AWS resource creation is gated behind explicit user approval and an **AWS Budget
 |---|---|---|---|
 | **Phase 0** | Docs & Planning | `ARCHITECTURE.md`, `ROADMAP.md`, `PHASE_1_IMPLEMENTATION_PLAN.md`, `README.md` | ✅ Done |
 | **Phase 1 (Flow 1)** | Auth, Roles, Org Approval, Seed Data | Vite+Tailwind mobile shell, Amplify Gen 2 Auth/Data definitions, Local Dev API Server, Admin Org Approval, Hyderabad Demo Seed (3 orgs, 6 needs, 8 listings, 4 volunteers) | ✅ Done (local) · AWS rules hardened |
-| **Phase 2 (Flow 2)** | AI Photo Listing + Moderation | Private S3 upload/local media store, Rekognition `DetectModerationLabels` gate, Bedrock Converse strict JSON extraction, Zod validation, manual fallback form | ✅ Done (local + Lambda code, AWS not yet deployed) |
-| **Phase 3 (Flow 3)** | AI Need Kits & Progress Bars | One-sentence kit generator via Bedrock Converse, editable NeedItems, per-item progress bar (`received`/`pledged`/`wanted`) | ✅ Done (local + Lambda code, AWS not yet deployed) |
+| **Phase 2 (Flow 2)** | AI Photo Listing + Moderation | Private S3 upload/local media store, Rekognition `DetectModerationLabels` gate, Bedrock Converse strict JSON extraction, Zod validation, manual fallback form | ✅ Done (deployed; the AI needs AWS's paid plan) |
+| **Phase 3 (Flow 3)** | AI Need Kits & Progress Bars | One-sentence kit generator via Bedrock Converse, editable NeedItems, per-item progress bar (`received`/`pledged`/`wanted`) | ✅ Done (deployed; the AI needs AWS's paid plan) |
 | **Phase 4 (Flow 4)** | Smart Matching | Category + Hyderabad distance filter, Bedrock top-20 ranking with 1-line reason, deterministic distance fallback | ✅ Done (merged & integrated) |
 | **Phase 5 (Flow 5)** | Volunteer Enrolment & Atomic Claims | 18+ volunteer profile, area & free-slot matching, conditional writes for single-volunteer claim & listing reservation | ✅ Done (merged & integrated) |
 | **Phase 6 (Flow 6)** | Chain of Custody | SHA-256 hashed pickup/delivery codes, 5-attempt limit, volunteer + self-delivery flows, status timeline, NeedItem & hours updates | ✅ Done (merged & integrated) |
 | **Phase 7 (Flow 7)** | Real-Time Chat & Address Privacy | Participant-only chat (AppSync sub / local SSE), donor exact address hidden until volunteer acceptance, cross-user authz tests | ✅ Done (merged & integrated) |
 | **Phase 8 (Flow 8)** | Impact Page | Live impact dashboard: items delivered, needs completed, volunteer hours, category/locality breakdown | ✅ Done (merged & integrated) |
-| **Phase 9 (SHOULD)** | Pooled Routes, Sessions, Timeouts, PDF QR Certs | Location v2 `geo-routes` + MapLibre map, volunteer sessions + org approval + hour confirmation, EventBridge Scheduler timeout reassignment, PDF QR certificate + `/verify/:id` | ✅ Done (local + Lambda code; AWS not yet deployed) |
-| **Phase 10 (STRETCH + AWS Deploy)** | Voice, Urgent Alerts, Full AWS Deploy & Demo | Transcribe (`te-IN`, `hi-IN`, `en-IN`), SES urgent alerts, `ampx sandbox`/Amplify Hosting deploy in `ap-south-1`, `README.md` teardown & 3-min demo script | 🟡 Voice posting and urgent alerts done (local + Lambda code); AWS deploy ready to run (docs/DEPLOYMENT.md); README demo script still to do |
+| **Phase 9 (SHOULD)** | Pooled Routes, Sessions, Timeouts, PDF QR Certs | Location v2 `geo-routes` + MapLibre map, volunteer sessions + org approval + hour confirmation, EventBridge Scheduler timeout reassignment, PDF QR certificate + `/verify/:id` | ✅ Done (deployed) |
+| **Phase 10 (STRETCH + AWS Deploy)** | Voice, Urgent Alerts, Full AWS Deploy & Demo | Transcribe (`te-IN`, `hi-IN`, `en-IN`), SES urgent alerts, `ampx sandbox`/Amplify Hosting deploy in `ap-south-1`, `README.md` teardown & 3-min demo script | ✅ Done: deployed with CI/CD, an in-browser demo and an Android app (voice needs AWS's paid plan) |
 
 ---
 

@@ -27,7 +27,7 @@ What only a real AWS deployment can prove is listed at the end.
 ```bash
 npm install
 npm run dev        # API on http://localhost:8787, app on http://localhost:5173
-npm test           # 54 automated tests across all phases
+npm test           # the automated tests, across all phases
 ```
 
 Demo password for every demo account: `DemoPass123!`. The quickest way to switch is **View as demo person** (header on desktop, **Menu** on phones). To start from a clean slate: sign in as **Local Admin** → Admin → **Reset demo data**.

@@ -24,11 +24,11 @@ Nothing runs all the time: there is no server, database instance or NAT gateway.
 
 | Layer | State |
 |---|---|
-| Backend (`amplify/`) | Written for every feature, including live tracking and handoff photos. Typechecks. **Never deployed**, so expect some fixes on first contact (Part 6). |
+| Backend (`amplify/`) | Live since 19 December 2026. The AI drafts and voice posting are deployed too, but need AWS's paid plan. |
 | Website (React) | Finished. One codebase, two backends: built normally it talks to the local Express server; built with `VITE_RUNTIME_MODE=aws` it talks to Cognito, AppSync and S3 (Part 4). `amplify.yml` already builds it that way. |
-| AWS-mode client | **Written and typechecked, not yet run against real AWS.** Expect a few small fixes in Part 6, mostly field names and shapes. |
+| AWS-mode client | Live, together with a demo that runs in the visitor's browser (Part 4.6). |
 | Backend gaps | Fixed in code (Part 3): signed-out reads, the new-volunteer limit, photo links and the richer views the pages need. |
-| Email | Cognito sends sign-up and password-reset codes. Notification emails are not built (Part 12 is optional). |
+| Email | Cognito sends sign-up and password-reset codes. Amazon SES sends urgent-need alerts (Part 2.6). |
 
 ### How long it takes
 
@@ -40,8 +40,6 @@ Nothing runs all the time: there is no server, database instance or NAT gateway.
 | 7–9 Hosting, domain, admin and data | ½ day |
 | 10–11 Live tracking checks and full test | ½ day |
 | **Total** | **About 2–3 working days** |
-
-**Hackathon deadline.** Winter Hacks closes Sunday 20 December at midnight IST. A first deploy (Parts 1, 2, 5, 7 and 9) can fit in a day if nothing goes wrong, but it has never been run against real AWS. Record the demo video from the local app (`npm run dev`) first, which has every feature, so the submission is safe either way. Then deploy, and add the live link if it works in time.
 
 ---
 
