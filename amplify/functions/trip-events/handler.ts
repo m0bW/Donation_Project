@@ -1,7 +1,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import type { TimelineEvent, Trip, TripPhase } from '../../../shared/types';
-import { parseJson } from '../shared/trips';
+import type { Trip, TripPhase } from '../../../shared/types';
+import { parseJson, parseTimeline } from '../shared/trips';
 
 const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -27,7 +27,7 @@ export const handler = async (event: GeofenceEvent) => {
     stop === 'pickup' && trip.phase === 'to_pickup' ? 'at_pickup' : stop === 'drop' && trip.phase === 'to_home' ? 'arriving' : null;
   if (!next) return { moved: false };
   const at = d.SampleTime ?? new Date().toISOString();
-  const timeline = parseJson<TimelineEvent[]>(res.Item.timeline) ?? [];
+  const timeline = parseTimeline(res.Item.timeline);
   timeline.push({ status: next, at, actorRole: 'system', note: next === 'at_pickup' ? 'Volunteer arrived at the pickup spot (geofence).' : 'Volunteer is close to the home (geofence).' });
   try {
     await doc.send(

@@ -31,6 +31,7 @@ import {
   deleteStopGeofences,
   newTrip,
   parseJson,
+  parseTimeline,
   putStopGeofences,
   recordInTracker,
   targetsFor,
@@ -95,7 +96,7 @@ async function saveTrip(client: DataClient, request: RequestRow, trip: Trip, tim
 }
 
 function timelineOf(request: RequestRow): TimelineEvent[] {
-  return parseJson<TimelineEvent[]>(request.timeline) ?? [];
+  return parseTimeline(request.timeline);
 }
 
 /** Called from acceptDeliveryRequest: consent is required and three open warnings pause claims. */

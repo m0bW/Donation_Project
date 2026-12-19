@@ -3,7 +3,7 @@ import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from '@aws-sdk/lib-
 import type { TimelineEvent } from '../../../shared/types';
 import { releaseTimedOutRequest } from '../shared/atomic';
 import type { Trip } from '../../../shared/types';
-import { closeTrip, deleteStopGeofences, parseJson } from '../shared/trips';
+import { closeTrip, deleteStopGeofences, parseJson, parseTimeline } from '../shared/trips';
 import { isOldTimer } from './timer';
 
 const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -16,7 +16,7 @@ export const handler = async (event: { requestId?: string; volunteerId?: string 
     return { released: false, reason: 'already picked up, delivered or reassigned' };
   }
   if (isOldTimer(item.pickupDeadline, Date.now())) return { released: false, reason: 'claimed again; a newer timer covers it' };
-  const timeline: TimelineEvent[] = typeof item.timeline === 'string' ? JSON.parse(item.timeline) : (item.timeline ?? []);
+  const timeline: TimelineEvent[] = parseTimeline(item.timeline);
   timeline.push({
     status: 'pending',
     at: new Date().toISOString(),

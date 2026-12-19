@@ -13,7 +13,7 @@ import {
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { TRACKING, type TripTarget, isTripActive } from '../../../shared/geo';
-import type { GeoPin, HandoffRecord, Trip, TripPoint, TripView } from '../../../shared/types';
+import type { GeoPin, HandoffRecord, TimelineEvent, Trip, TripPoint, TripView } from '../../../shared/types';
 
 const location = new LocationClient({});
 const s3 = new S3Client({});
@@ -22,17 +22,27 @@ const geofences = () => process.env.LOCATION_GEOFENCE_COLLECTION || 'capeofcare-
 
 export const HANDOFF_PHOTO_KEY = /^handoffs\/[^/]+\/[^/]+\.(jpe?g|png|webp)$/i;
 
-/** AWSJSON fields can come back as a string or an object. */
+/**
+ * AWSJSON fields come back as an object, as JSON text, or as JSON text inside JSON text: the direct DynamoDB
+ * writes (atomic.ts, the timers) store text, which AppSync then encodes once more. Unwrap until it is data.
+ * These fields always hold an object or a list, so text that never becomes one is not usable.
+ */
 export function parseJson<T>(value: unknown): T | undefined {
-  if (value === null || value === undefined || value === '') return undefined;
-  if (typeof value === 'string') {
+  let current = value;
+  for (let i = 0; typeof current === 'string' && i < 5; i += 1) {
     try {
-      return JSON.parse(value) as T;
+      current = JSON.parse(current);
     } catch {
       return undefined;
     }
   }
-  return value as T;
+  return current && typeof current === 'object' ? (current as T) : undefined;
+}
+
+/** A delivery's history, oldest first, however it was stored. */
+export function parseTimeline(value: unknown): TimelineEvent[] {
+  const parsed = parseJson<TimelineEvent[]>(value);
+  return Array.isArray(parsed) ? [...parsed] : [];
 }
 
 export function newTrip(volunteerId: string, now = new Date()): Trip {
