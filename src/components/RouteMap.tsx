@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PlannedStop } from '../../shared/routing';
+import { HAS_MAP_KEY, MAP_STYLE, loadMapLibre, watchMap } from '../lib/maps';
 
 /**
  * Flow 9 route view. With VITE_LOCATION_API_KEY set it renders a MapLibre GL map on Amazon Location
  * Service v2 tiles (ap-south-1). Without a key (local dev) it draws a schematic of the same stops,
  * so the route is still readable offline.
  */
-const LOCATION_KEY = (import.meta.env.VITE_LOCATION_API_KEY as string | undefined) || '';
-const REGION = (import.meta.env.VITE_AWS_REGION as string | undefined) || 'ap-south-1';
 
 interface Props {
   start: { lat: number; lng: number };
@@ -60,19 +59,21 @@ function LocationMap({ start, stops }: Props) {
   const coords = useMemo(() => [start, ...stops].map((p) => [p.lng, p.lat] as [number, number]), [start, stops]);
 
   useEffect(() => {
+    let cancelled = false;
     let map: { remove: () => void } | undefined;
+    let stopWatching: (() => void) | undefined;
     (async () => {
       try {
-        const maplibre = await import('maplibre-gl');
-        await import('maplibre-gl/dist/maplibre-gl.css');
-        if (!ref.current) return;
+        const maplibre = await loadMapLibre();
+        if (cancelled || !ref.current) return;
         const m = new maplibre.Map({
           container: ref.current,
-          style: `https://maps.geo.${REGION}.amazonaws.com/v2/styles/Standard/descriptor?key=${LOCATION_KEY}&color-scheme=Light`,
+          style: MAP_STYLE,
           bounds: coords.reduce((b, c) => b.extend(c), new maplibre.LngLatBounds(coords[0], coords[0])),
           fitBoundsOptions: { padding: 40 },
         });
         map = m;
+        stopWatching = watchMap(m, () => setFailed(true));
         m.on('load', () => {
           m.addSource('route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } } });
           m.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#24337a', 'line-width': 4, 'line-dasharray': [2, 1.5] } });
@@ -83,12 +84,15 @@ function LocationMap({ start, stops }: Props) {
             new maplibre.Marker({ element: el }).setLngLat([s.lng, s.lat]).addTo(m);
           });
         });
-        m.on('error', () => setFailed(true));
       } catch {
         setFailed(true);
       }
     })();
-    return () => map?.remove();
+    return () => {
+      cancelled = true;
+      stopWatching?.();
+      map?.remove();
+    };
   }, [coords, stops]);
 
   if (failed) return <Schematic start={start} stops={stops} />;
@@ -96,5 +100,5 @@ function LocationMap({ start, stops }: Props) {
 }
 
 export function RouteMap(props: Props) {
-  return LOCATION_KEY ? <LocationMap {...props} /> : <Schematic {...props} />;
+  return HAS_MAP_KEY ? <LocationMap {...props} /> : <Schematic {...props} />;
 }

@@ -170,7 +170,7 @@ export function RegisterHomePage() {
 
   if (step === 'code') {
     return (
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
         {intro}
         <form onSubmit={confirmAndFinish}>
           <Panel title={t('reg.codeTitle')}>
@@ -205,7 +205,7 @@ export function RegisterHomePage() {
   }
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
       {intro}
       <form onSubmit={submit} className="space-y-6">
         {user ? (

@@ -109,7 +109,7 @@ export function LandingPage() {
     <div>
       {/* Hero */}
       <Band className="bg-neel-600 pt-10 pb-12 text-white sm:pt-14 lg:pt-20 lg:pb-20">
-        <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-14">
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-14">
           <div>
             <p className="type-compact text-[15px] tracking-wide text-haldi-400">{t('land.eyebrow')}</p>
             <h1 className="type-display mt-3 max-w-[15ch] text-[2.6rem] text-white sm:text-[3.6rem] lg:text-[4.4rem]">{t('land.title')}</h1>
@@ -232,7 +232,7 @@ export function LandingPage() {
 
       {/* What you can give + trust */}
       <Band className="py-14 sm:py-20">
-        <div className="grid gap-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+        <div className="grid grid-cols-1 gap-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
           <div>
             <h2 className="type-display text-[2rem] sm:text-[2.6rem]">{t('land.whatTitle')}</h2>
             <ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2">
@@ -267,7 +267,7 @@ export function LandingPage() {
 
       {/* For homes */}
       <Band className="bg-haldi-100 py-14 sm:py-20">
-        <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
           <div>
             <h2 className="type-display max-w-[18ch] text-[2rem] sm:text-[2.6rem]">{t('land.homesTitle')}</h2>
             <p className="mt-4 max-w-xl text-[17px] text-ink-700">{t('land.homesBody')}</p>

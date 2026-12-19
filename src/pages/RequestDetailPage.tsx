@@ -202,7 +202,7 @@ export function RequestDetailPage() {
         </Notice>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
         <div className="space-y-6">
           {request.trip && (
             <LiveTripCard

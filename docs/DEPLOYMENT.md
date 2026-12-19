@@ -155,6 +155,8 @@ The backend creates its own tracker and geofence collection (Part 5). The browse
 
 Without a key, maps show as a simple drawn diagram instead of real tiles. Everything else works.
 
+For automatic deploys from GitHub, save the key as the repository variable `LOCATION_API_KEY`. The key is visible in the website's code, so limit it to your website's address (step 5).
+
 ### 2.4 Cognito email limit (read, nothing to do yet)
 
 A new user pool sends emails through Cognito's built-in sender, which allows **about 50 emails a day**. That is fine for testing and a small pilot. Before real launch, switch the user pool to Amazon SES (Part 12).

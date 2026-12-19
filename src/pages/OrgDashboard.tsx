@@ -443,7 +443,7 @@ export function OrgDashboard() {
         description={`${org.area}, Hyderabad. ${org.description ?? ''}`}
       />
 
-      <div className="grid gap-6 lg:gap-8 2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:gap-8 2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <div className="space-y-6">
           <OffersPanel onChanged={load} />
           <KitBuilder org={org} onPublished={load} />
@@ -503,7 +503,7 @@ export function OrgDashboard() {
         </Panel>
       </div>
 
-      <div className="mt-12 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="mt-12 grid grid-cols-1 gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
           <OrgSessionsSection org={org} />
         </div>

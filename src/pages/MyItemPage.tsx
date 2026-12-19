@@ -97,7 +97,7 @@ export function MyItemPage() {
   return (
     <>
       <PageHeader title={listing.title} description={STATUS_TEXT[listing.status]} />
-      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-x-12 gap-y-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <aside className="space-y-4">
           <ListingCard listing={listing} showStatus />
           {request && (
