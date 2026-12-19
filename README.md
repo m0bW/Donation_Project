@@ -114,7 +114,7 @@ sequenceDiagram
     participant C as Cape of Care
     H->>C: Posts a need (after an admin has verified the home)
     D->>C: Offers an item, with a photo
-    C->>C: Checks the photo for faces, IDs and unsafe content
+    C->>C: Checks the photo for children, IDs and unsafe content
     H->>C: Accepts the offer
     V->>C: Claims the pickup and agrees to share location
     C-->>V: Shows the donor's exact address
@@ -341,10 +341,10 @@ npx vite
 
 This is how the live site is set up. [`ci-cd.yml`](.github/workflows/ci-cd.yml) runs on every push to `main`:
 
-```mermaid
-flowchart LR
-    Push["Push to main"] --> Tests["Types, tests, build"] --> Backend["Deploy the backend"] --> Site["Publish the website"] --> Check["Check the live site"]
-```
+1. Checks the types, runs the tests and builds the site.
+2. Deploys the backend.
+3. Publishes the website.
+4. Checks that the live site and its API answer.
 
 GitHub stores no AWS keys. AWS gives each run a temporary sign-in that works only for this repository's `main` branch. Use this **or** Amplify's own GitHub connection, not both, or every push deploys twice.
 
