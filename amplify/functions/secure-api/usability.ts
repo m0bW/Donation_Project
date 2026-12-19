@@ -9,20 +9,12 @@ import { AdminDisableUserCommand, AdminEnableUserCommand, CognitoIdentityProvide
 import { HYDERABAD_LOCALITIES, MAX_CUSTODY_ATTEMPTS } from '../../../shared/constants';
 import { buildHomeTasks, stuckReason, type HomeTaskSource } from '../../../shared/homeTasks';
 import { createReportSchema, resolveReportSchema, updateListingSchema, updateProfileSchema } from '../../../shared/schemas';
-import type { NotificationKind, Request as DonationRequest, TimelineEvent, User } from '../../../shared/types';
+import type { NotificationKind, Request as DonationRequest, User } from '../../../shared/types';
+import { parseTimeline } from '../shared/trips';
 import { releaseTimedOutRequest, reserveListingTx } from '../shared/atomic';
 import { type Caller, type DataClient, type ResolverEvent, firstIssue, getDataClient, listAll, requireGroup, unwrap } from '../shared/lambdaUtils';
 
 const cognito = new CognitoIdentityProviderClient({});
-
-function parseTimeline(raw: unknown): TimelineEvent[] {
-  if (Array.isArray(raw)) return raw as TimelineEvent[];
-  try {
-    return typeof raw === 'string' ? (JSON.parse(raw) as TimelineEvent[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 /** Write an in-app notification for each person (skipping the one who caused it). */
 export async function notifyUsers(

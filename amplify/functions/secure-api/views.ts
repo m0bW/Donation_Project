@@ -9,9 +9,9 @@
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { MAX_CUSTODY_ATTEMPTS } from '../../../shared/constants';
-import type { TimelineEvent, TrustSummary } from '../../../shared/types';
+import type { TrustSummary } from '../../../shared/types';
 import { type Caller, type DataClient, type ResolverEvent, getDataClient, listAll, unwrap } from '../shared/lambdaUtils';
-import { openFlagCount, parseJson } from '../shared/trips';
+import { openFlagCount, parseTimeline } from '../shared/trips';
 import { getTripLambda } from './tracking';
 
 const s3 = new S3Client({});
@@ -175,7 +175,7 @@ export async function buildRequestDetail(client: DataClient, record: RequestReco
     attempts: record.attempts,
     attemptsRemaining: Math.max(0, MAX_CUSTODY_ATTEMPTS - record.attempts),
     locked: record.attempts >= MAX_CUSTODY_ATTEMPTS,
-    timeline: parseJson<TimelineEvent[]>(record.timeline) ?? [],
+    timeline: parseTimeline(record.timeline),
     createdAt: record.createdAt,
     viewerRole: role,
     listingTitle: listing?.title ?? 'Donated item',

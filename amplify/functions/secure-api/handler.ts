@@ -44,6 +44,7 @@ import {
   unwrap,
 } from '../shared/lambdaUtils';
 import { listAll } from '../shared/lambdaUtils';
+import { parseTimeline } from '../shared/trips';
 import { alertNearbyVolunteers } from './alerts';
 import {
   attachHandoffPhotoLambda,
@@ -554,7 +555,7 @@ async function getRequestDetailLambda(event: ResolverEvent, caller: Caller) {
     attempts: reqRecord.attempts,
     attemptsRemaining: Math.max(0, MAX_CUSTODY_ATTEMPTS - reqRecord.attempts),
     locked: reqRecord.attempts >= MAX_CUSTODY_ATTEMPTS,
-    timeline: reqRecord.timeline ?? [],
+    timeline: parseTimeline(reqRecord.timeline),
     viewerRole: role,
     listingTitle: listing?.title ?? 'Donated item',
     listingArea: listing?.area ?? 'Hyderabad',
@@ -599,11 +600,6 @@ function positionArg(event: ResolverEvent): { lat: number; lng: number; accuracy
   return typeof lat === 'number' && typeof lng === 'number' ? { lat, lng, accuracy: accuracy ?? undefined } : undefined;
 }
 
-function parseTimelineArg(value: unknown): { status: string; at: string; actorRole: string; note?: string }[] {
-  const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-  return Array.isArray(parsed) ? [...parsed] : [];
-}
-
 async function verifyPickupCodeLambda(event: ResolverEvent, caller: Caller) {
   const parsed = verifyCodeSchema.safeParse({ code: event.arguments.code });
   if (!parsed.success) throw new Error(firstIssue(parsed.error, 'Enter a 6-digit code.'));
@@ -630,7 +626,7 @@ async function verifyPickupCodeLambda(event: ResolverEvent, caller: Caller) {
 
   const pickupNote = await recordHandoffLambda(client, ensured.id, 'pickup', positionArg(event));
   const fresh = unwrap(await client.models.Request.get({ id: ensured.id }), 'Reload request');
-  const timeline = parseTimelineArg(fresh?.timeline ?? ensured.timeline);
+  const timeline = parseTimeline(fresh?.timeline ?? ensured.timeline);
   timeline.push({ status: 'picked_up', at: new Date().toISOString(), actorRole: 'volunteer', note: `Pickup code confirmed.${pickupNote}` });
 
   const picked = unwrap(
@@ -678,7 +674,7 @@ async function verifyDeliveryCodeLambda(event: ResolverEvent, caller: Caller) {
 
   const dropNote = ensured.delivery === 'volunteer' ? await recordHandoffLambda(client, ensured.id, 'delivery', positionArg(event)) : '';
   const freshDrop = unwrap(await client.models.Request.get({ id: ensured.id }), 'Reload request');
-  const timeline = parseTimelineArg(freshDrop?.timeline ?? ensured.timeline);
+  const timeline = parseTimeline(freshDrop?.timeline ?? ensured.timeline);
   timeline.push({
     status: 'delivered',
     at: new Date().toISOString(),

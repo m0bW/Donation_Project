@@ -7,26 +7,15 @@ import { AdminAddUserToGroupCommand, CognitoIdentityProviderClient } from '@aws-
 import { HYDERABAD_LOCALITIES } from '../../../shared/constants';
 import { buildDeliveryFeed, canVolunteerAcceptDeliveries } from '../../../shared/requests';
 import { reserveListingSchema, volunteerProfileSchema } from '../../../shared/schemas';
-import type { Listing, Need, NeedItem, Organisation, Request as DonationRequest, TimelineEvent, VolunteerProfile } from '../../../shared/types';
+import type { Listing, Need, NeedItem, Organisation, Request as DonationRequest, VolunteerProfile } from '../../../shared/types';
 import { claimRequestCond, reserveListingTx } from '../shared/atomic';
+import { parseTimeline } from '../shared/trips';
 import { schedulePickupTimeout } from './phase9';
 import { notifyUsers } from './usability';
 import { checkTripClaim, startTripLambda } from './tracking';
 import { type Caller, type ResolverEvent, firstIssue, getDataClient, listAll, requireGroup, unwrap } from '../shared/lambdaUtils';
 
 const cognito = new CognitoIdentityProviderClient({});
-
-function parseTimeline(raw: unknown): TimelineEvent[] {
-  if (Array.isArray(raw)) return raw as TimelineEvent[];
-  if (typeof raw === 'string') {
-    try {
-      return JSON.parse(raw) as TimelineEvent[];
-    } catch {
-      return [];
-    }
-  }
-  return [];
-}
 
 export async function updateVolunteerProfileLambda(event: ResolverEvent, caller: Caller) {
   const parsed = volunteerProfileSchema.safeParse(event.arguments);
