@@ -40,11 +40,8 @@ const schema = a
         urgentEmailAlerts: a.boolean(),
         isDemo: a.boolean(),
       })
-      .authorization((allow) => [
-        allow.owner().to(['read']),
-        allow.groups(['admin']),
-        allow.groups(['organisation']).to(['read']),
-      ]),
+      // Homes see the volunteers who asked to join them through listVolunteerApprovalsView.
+      .authorization((allow) => [allow.owner().to(['read']), allow.groups(['admin'])]),
 
     Organisation: a
       .model({

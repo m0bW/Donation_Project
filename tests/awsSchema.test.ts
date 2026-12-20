@@ -31,6 +31,16 @@ describe('AWS schema', () => {
     expect(operations.filter((o) => generated.has(o.toLowerCase()))).toEqual([]);
   });
 
+  it('keeps personal records to their owner and admins', () => {
+    for (const model of ['User', 'VolunteerProfile', 'ListingPrivate']) {
+      // From the model's name to the blank line that ends it, then its access rule.
+      const block = schema.match(new RegExp(`^ {4}${model}: a\\s*\\.model\\([\\s\\S]*?\\r?\\n\\r?\\n`, 'm'))![0];
+      const rule = block.slice(block.indexOf('.authorization('));
+      expect(rule, model).toContain('allow.owner()');
+      expect(rule, model).not.toMatch(/authenticated|publicApiKey|organisation|donor|volunteer/);
+    }
+  });
+
   it('only calls operations that exist from the website', () => {
     const called = [...read('src/lib/api.aws.ts').matchAll(/\b(?:query|mutate)(?:<[^()]*?>)?\(\s*'(\w+)'/g)].map((m) => m[1]);
     expect(called.length).toBeGreaterThanOrEqual(40);
