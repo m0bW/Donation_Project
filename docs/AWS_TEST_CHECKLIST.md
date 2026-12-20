@@ -122,7 +122,7 @@ Check these in the AWS console (region ap-south-1) while you test.
 - [ ] **AWS AppSync and DynamoDB**: **DynamoDB → Tables → Request → Explore items** shows the deliveries you made. Two simultaneous claims leave exactly one volunteer on the row.
 - [ ] **AWS Lambda**: **CloudWatch → Log groups**, the `secure-api` and `ai-assist` logs show your calls and no `AccessDenied`.
 - [ ] **Amazon S3**: listing photos that passed have the tag `capeofcare-moderation=passed`; refused photos are gone from the bucket.
-- [ ] **EventBridge Scheduler**: claiming a pickup creates a `pickup-...` schedule; delivering or handing it back removes it.
+- [ ] **EventBridge Scheduler**: claiming a pickup creates a `pickup-...` schedule. It deletes itself at the deadline, and does nothing if the item was already picked up or handed back.
 - [ ] **Amazon Rekognition**: uploading a listing photo makes three calls (moderation labels, faces, text). Check CloudWatch metrics for Rekognition in ap-south-1, or the Rekognition usage in Billing the next day.
 - [ ] **Amazon Transcribe** (needs AWS's paid plan): speaking a need creates a job under **Transcription jobs** that disappears once the words appear (the clip and transcript are deleted from S3 too).
 - [ ] **Amazon SES**: with a sender set (DEPLOYMENT.md 2.6), an urgent need emails opted-in volunteers; **SES → Account dashboard** shows the sends.

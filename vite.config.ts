@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -17,6 +17,9 @@ const browserServer = [
   { find: /^@cedar-policy\/cedar-wasm\/nodejs$/, replacement: '@cedar-policy/cedar-wasm/web' },
   { find: /^.*\/shared\/server\/aws(Ai|Routes|Tracking)$/, replacement: shim('none') },
 ];
+
+// The same setting the local API reads (local-server/env.ts), so changing it in .env moves both.
+const apiPort = loadEnv('development', process.cwd(), 'LOCAL_API_PORT').LOCAL_API_PORT || '8787';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -39,7 +42,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8787',
+        target: `http://localhost:${apiPort}`,
         changeOrigin: true,
       },
     },
