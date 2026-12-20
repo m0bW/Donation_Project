@@ -274,14 +274,14 @@ Open http://localhost:5173. The first start fills the app with sample homes, nee
 | Problem | Fix |
 |---|---|
 | `npm ci` fails | Use `npm install`. Two Amplify packages ship an incomplete dependency list that `npm ci` rejects |
-| Pages load but show no data | The API isn't running, often because another program uses port 8787. Stop that program and run `npm run dev` again |
+| Pages load but show no data | The API isn't running, often because another program uses port 8787. Stop that program, or set another `LOCAL_API_PORT` in `.env`, and run `npm run dev` again |
 | **Speak the need** is missing or does nothing | Use Chrome or Edge, and allow the microphone |
 
 </details>
 
 ## Testing
 
-`npm test` runs 132 automated tests. They cover the whole delivery, who may see or do what, two people claiming at once, photo checks, live tracking rules, the AWS data format and the demo. GitHub runs them, the type checks and a build on every pull request.
+`npm test` runs 135 automated tests. They cover the whole delivery, who may see or do what, two people claiming at once, photo checks, live tracking rules, the AWS data format and the demo. GitHub runs them, the type checks and a build on every pull request.
 
 To try every role by hand, follow [docs/LOCAL_TESTING.md](docs/LOCAL_TESTING.md). To check a copy on AWS, use [docs/AWS_TEST_CHECKLIST.md](docs/AWS_TEST_CHECKLIST.md).
 

@@ -37,7 +37,7 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <Shell title={t('auth.forgotTitle')} body={t('auth.forgotBody')}>
+    <Shell title={t('auth.forgotTitle')} body={t(RUNTIME_MODE === 'aws' ? 'auth.forgotBodyCode' : 'auth.forgotBody')}>
       {result ? (
         <div className="space-y-4">
           <Notice tone="success">{result.message}</Notice>
@@ -62,7 +62,7 @@ export function ForgotPasswordPage() {
           </Field>
           {error && <Notice tone="error">{error}</Notice>}
           <Button type="submit" size="lg" className="w-full" loading={busy}>
-            {t('auth.sendLink')}
+            {t(RUNTIME_MODE === 'aws' ? 'auth.sendCode' : 'auth.sendLink')}
           </Button>
         </form>
       )}

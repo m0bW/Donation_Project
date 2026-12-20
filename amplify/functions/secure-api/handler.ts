@@ -60,7 +60,7 @@ import {
   updateTripLocationLambda,
   withoutTrip,
 } from './tracking';
-import { getMeLambda, getRequestDetailViewLambda, listListingsViewLambda, listMyRequestDetailsLambda } from './views';
+import { getMeLambda, getRequestDetailViewLambda, listListingsViewLambda, listMyRequestDetailsLambda, listOrganisationsViewLambda } from './views';
 import {
   acceptDeliveryRequestLambda,
   listDeliveryFeedLambda,
@@ -818,6 +818,8 @@ export const handler = async (event: ResolverEvent) => {
       return listMyRequestDetailsLambda(getCaller(event));
     case 'getMe':
       return getMeLambda(event, getCaller(event));
+    case 'listOrganisationsView':
+      return listOrganisationsViewLambda(event.identity && (event.identity as { sub?: string }).sub ? getCaller(event) : null);
     case 'listListingsView':
       return listListingsViewLambda(event, event.identity && (event.identity as { sub?: string }).sub ? getCaller(event) : null);
     case 'saveVolunteerProfile':

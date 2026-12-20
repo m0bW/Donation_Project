@@ -1,6 +1,6 @@
 # Testing Cape of Care locally
 
-**Short answer: you do not need AWS to test any feature.** Every flow (1–9) runs on your laptop. Each AWS service has a local stand-in that enforces the same rules and returns the same data shapes:
+**Short answer: you do not need AWS to test any feature.** Every flow runs on your laptop. Each AWS service has a local stand-in that enforces the same rules and returns the same data shapes:
 
 | On AWS | Locally | Same rules? |
 |---|---|---|

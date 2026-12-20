@@ -83,7 +83,7 @@ AWS resource creation is gated behind explicit user approval and an **AWS Budget
 ### Phase 9b — Usability (done)
 Added after a review found the app hard for first-time users:
 - **Home screen** (`/home`) with a per-role "what to do next" list and one-tap actions; navigation shows only the sections for your roles.
-- **In-app notifications** (bell) for every hand-off step, approvals, offers and chat. Email via SES is planned for AWS.
+- **In-app notifications** (bell) for every hand-off step, approvals, offers and chat. Urgent needs also send an email on AWS.
 - **"I can give this"** on each need: the donor offers an item to one home, which accepts or declines.
 - **Undo actions:** edit or withdraw an item, cancel a delivery, hand a pickup back, reset a locked code, close or reopen a need.
 - **Account basics:** edit profile, change password, forgot password.

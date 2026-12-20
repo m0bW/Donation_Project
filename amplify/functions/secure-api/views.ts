@@ -44,7 +44,7 @@ export async function publicListing<T extends ListingRow>(row: T) {
 
 // --- Me ---------------------------------------------------------------------------------------
 
-export async function getMeLambda(event: ResolverEvent, caller: Caller) {
+export async function getMeLambda(_event: ResolverEvent, caller: Caller) {
   const client = await getDataClient();
   const [user, volunteerProfile, organisations, approvals, requests] = await Promise.all([
     client.models.User.get({ id: caller.sub }).then((r) => unwrap(r, 'Load user')),
@@ -84,6 +84,26 @@ export async function getMeLambda(event: ResolverEvent, caller: Caller) {
     organisations,
     trust,
   };
+}
+
+// --- Homes ------------------------------------------------------------------------------------
+
+/** What each person may see of the homes: admins everything, owners their own, everyone else approved ones. */
+export function visibleHomes<T extends { ownerId: string; status?: string | null; verification?: unknown }>(rows: T[], caller: Caller | null) {
+  if (caller?.groups.includes('admin')) return rows;
+  return rows
+    .filter((o) => o.status === 'approved' || (caller && o.ownerId === caller.sub))
+    .map((o) => {
+      if (caller && o.ownerId === caller.sub) return o;
+      const checks = (typeof o.verification === 'string' ? JSON.parse(o.verification) : o.verification) as Record<string, unknown> | null | undefined;
+      return { ...o, reviewedBy: undefined, rejectionReason: undefined, verification: checks ? { ...checks, checkedBy: '', note: undefined } : undefined };
+    });
+}
+
+export async function listOrganisationsViewLambda(caller: Caller | null) {
+  const client = await getDataClient();
+  const rows = await listAll((t) => client.models.Organisation.list({ limit: 500, nextToken: t }), 'List homes');
+  return visibleHomes(rows, caller);
 }
 
 // --- Listings ---------------------------------------------------------------------------------

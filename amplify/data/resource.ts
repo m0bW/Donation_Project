@@ -67,7 +67,8 @@ const schema = a
         darpanId: a.string(),
         verification: a.json(),
       })
-      .authorization((allow) => [allow.groups(['admin']), allow.authenticated().to(['read']), allow.publicApiKey().to(['read'])]),
+      // Everyone else reads homes through listOrganisationsView, which leaves out unapproved ones.
+      .authorization((allow) => [allow.groups(['admin'])]),
 
     // Contact phone and certificate location: admins only, never readable by other users.
     OrganisationPrivate: a
@@ -804,6 +805,13 @@ const schema = a
     listListingsView: a
       .query()
       .arguments({ scope: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
+      .handler(a.handler.function(secureApi)),
+
+    // Approved homes, plus the caller's own. Admins see every home.
+    listOrganisationsView: a
+      .query()
       .returns(a.json())
       .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
       .handler(a.handler.function(secureApi)),

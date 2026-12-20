@@ -22,9 +22,9 @@
 
 ---
 
-## 2. Dual-Mode Execution Architecture (Local Dev + AWS Amplify Gen 2)
+## 2. One Website, Three Ways to Run (AWS, Local, In-Browser Demo)
 
-Because AWS credentials may not be configured during initial local development, the codebase separates **domain/server logic** from **transport/cloud bindings** while keeping the AWS Amplify Gen 2 backend (`amplify/`) first-class and production-ready for `ap-south-1`.
+The hosted site runs on AWS, and also carries a demo: the local server running inside the visitor's browser (`src/demo/`, see [DEPLOYMENT.md](DEPLOYMENT.md), Part 4.6). To make that possible, the codebase separates **domain/server logic** from **transport/cloud bindings** while keeping the AWS Amplify Gen 2 backend (`amplify/`) first-class and production-ready for `ap-south-1`.
 
 ```text
 +-------------------------------------------------------------------+
@@ -32,14 +32,14 @@ Because AWS credentials may not be configured during initial local development, 
 |  - Pages, Role Switcher, Custody Timeline, Real-Time Chat, Maps   |
 +---------------------------------+---------------------------------+
                                   |
-                 Runtime Adapter (src/lib/api/)
+                 Runtime Adapter (src/lib/api.ts)
           +-----------------------+-----------------------+
           | VITE_RUNTIME_MODE=aws                         | VITE_RUNTIME_MODE=local
           v                                               v
 +-------------------------------+       +-----------------------------------+
 | AWS Amplify Gen 2 (ap-south-1)|       | Local Dev API Server (Node/HTTP)  |
 | - Cognito User Pool + Groups  |       | - Local JWT/Session + Role Guards |
-| - AppSync GraphQL + Subs      |       | - JSON/SQLite-like Atomic Store   |
+| - AppSync GraphQL + Subs      |       | - JSON File Store + Atomic Lock   |
 | - DynamoDB (ConditionalWrite) |       | - SSE / Polling Real-Time Chat    |
 | - Lambda Custom Resolvers     |       | - Deterministic AI/Geo/Moderation |
 | - S3 Private Bucket           |       |   Simulators + Local File Store   |
@@ -62,14 +62,15 @@ Because AWS credentials may not be configured during initial local development, 
 |---|---|---|
 | Frontend Hosting | AWS Amplify Hosting | Built from `dist/`, env `VITE_RUNTIME_MODE=aws` |
 | Auth & RBAC | Amazon Cognito User Pools | Email login; groups: `admin`, `donor`, `volunteer`, `organisation`; `postConfirmation` trigger blocks self-`admin` |
-| API & Real-Time | AWS AppSync (GraphQL) | Cognito User Pool default auth + IAM for Lambdas; subscriptions for `Message` & `Request` updates |
+| API & Real-Time | AWS AppSync (GraphQL) | Cognito User Pool default auth + IAM for Lambdas; the `onTripSignal` subscription for live trips; chat and status refresh every 4 seconds |
 | Database | Amazon DynamoDB (via Amplify Data) | Conditional writes via Lambda using `@aws-sdk/lib-dynamodb` for atomic claims & attempt counters |
-| Media Storage | Amazon S3 (Amplify Storage) | Private bucket; `listings/{entity_id}/*`, `voice/{entity_id}/*`; presigned URLs only |
-| Image Moderation | Amazon Rekognition | `@aws-sdk/client-rekognition` → `DetectModerationLabels` (`MinConfidence: 60`) |
+| Media Storage | Amazon S3 (Amplify Storage) | Private bucket; `listings/`, `handoffs/`, `certificates/` and `voice/`, one folder per person; short-lived links only |
+| Image Moderation | Amazon Rekognition | `@aws-sdk/client-rekognition` → `DetectModerationLabels` (`MinConfidence: 60`), `DetectFaces` and `DetectText` (children and ID documents) |
 | Generative AI | Amazon Bedrock Converse API | `@aws-sdk/client-bedrock-runtime` → `ConverseCommand`, model from `BEDROCK_MODEL_ID` (`apac.amazon.nova-lite-v1:0`). **No Bedrock Agents Classic.** |
 | Maps, Places, Routes | Amazon Location Service v2 | MapLibre GL JS (`GetStyleDescriptor`), `@aws-sdk/client-geo-places`, `@aws-sdk/client-geo-routes` (`CalculateRoutesCommand`) |
 | Pickup Timeouts | Amazon EventBridge Scheduler | `@aws-sdk/client-scheduler` → one-shot `at(...)` schedules targeting timeout Lambda |
-| Stretch: Voice & Email | Amazon Transcribe & Amazon SES | `te-IN`, `hi-IN`, `en-IN` transcription; urgent-need alerts via verified SES sender |
+| Live tracking | Amazon Location Service trackers & geofences, Amazon EventBridge | Positions kept 30 days; arrival events go to the `trip-events` Lambda; `trip-watchdog` runs every minute |
+| Voice & Email | Amazon Transcribe & Amazon SES | `te-IN`, `hi-IN`, `en-IN` transcription; urgent-need alerts via verified SES sender |
 
 **Cost Guardrail:** No NAT Gateways, no EC2, no RDS, no App Runner, and no provisioned capacity. All selected AWS services are pay-per-request / serverless.
 
@@ -77,7 +78,9 @@ Because AWS credentials may not be configured during initial local development, 
 
 ## 4. Data Schema & Authorization Matrix
 
-### Models (12 Core Entities)
+### Models (12 of 17)
+
+The main entities and their key fields are below. The other five are `OrganisationPrivate` (phone and certificate), `ListingPrivate` (pickup address), `PlacePin` (exact spots), `Notification` and `Report`. The full definitions are in `amplify/data/resource.ts` and `shared/types.ts`.
 
 1. **`User`**
    - `id: string` (Cognito `sub` / local user ID)
@@ -103,7 +106,8 @@ Because AWS credentials may not be configured during initial local development, 
    - `id: string`
    - `ownerId: string` (User `id`)
    - `name: string`
-   - `registrationNote?: string` (no raw govt ID numbers stored publicly)
+   - `registrationType: 'cci' | 'trust' | 'society' | 'section8'`, `registrationNumber: string`, `darpanId?: string`
+   - `verification?` (which of the three checks the admin made)
    - `area: string`
    - `address: string`
    - `lat: number`, `lng: number`
@@ -211,13 +215,14 @@ Because AWS credentials may not be configured during initial local development, 
 
 | Operation | Allowed Actors | Server Enforcement |
 |---|---|---|
-| Self-assign `admin` role | **Nobody** | Rejected in Cognito `postConfirmation`, `setMyRoles` mutation, and local auth API |
+| Self-assign `admin` role | **Nobody** | Rejected in Cognito `postConfirmation`, the `assignSelfRoles` mutation, and local auth API |
 | Approve / Reject `Organisation` | `admin` only | Group check (`admin`) before updating `Organisation.status` |
 | Remove bad `Listing` / `Need` | `admin` (or owner for own draft) | Group check (`admin`) sets `Listing.status = 'removed'` |
 | Create `Need`, `NeedItem`, `Request`, `Session` | `organisation` owner **with `status === 'approved'`** | Lambda verifies `org.ownerId === callerId && org.status === 'approved'` |
 | Reserve `Listing` / Create `Request` | Approved `organisation` owner | Atomic conditional write: `Listing.status === 'available'` → `'reserved'` |
 | Accept volunteer `Request` | User with `volunteer` role + `adultConfirmed18Plus === true` | Atomic conditional write: `Request.status === 'pending' && Request.delivery === 'volunteer' && attribute_not_exists(volunteerId)` |
 | Verify Pickup / Delivery Code | Assigned `volunteer` (pickup & delivery) or `donor` (self-delivery delivery code) | Compares `sha256(salt + code)` in constant time; increments `attempts` atomically; locks at `attempts >= 5` |
+| Read an unapproved `Organisation` | Its owner, or `admin` | `listOrganisationsView` returns only approved homes to everyone else, without the review notes |
 | Read `Listing` exact address/coords | `donor` (owner) OR assigned `volunteer` when `Request.status in ['accepted', 'picked_up']` | Stripped from all public list/match payloads |
 | Read / Write `Message` | `donorId`, `org.ownerId`, or `volunteerId` on that `Request` | Rejected with `403 Forbidden` for any other authenticated user |
 | Public `/verify/:certificateId` | Public (unauthenticated) | Returns **only** `{ volunteerName, hours, issuedAt }` |
@@ -249,4 +254,4 @@ Who may do what is written once, as Cedar policies, in `shared/policies/capeofca
 
 The trip rules themselves are pure functions in `shared/geo.ts`, shared by the local server and the Lambdas. They cover phases, arrival time, impossible jumps, handoff distance and the lost-signal watchdog.
 
-Homes give their registration type (Child Care Institution under the JJ Act, trust, society or Section 8 company), registration number, optional NGO Darpan ID, a phone number and a certificate. The phone and certificate are visible to admins only. On AWS (Amplify) the Lambdas enforce the same rules in code, and the next step is to load this file into Amazon Verified Permissions.
+Homes give their registration type (Child Care Institution under the JJ Act, trust, society or Section 8 company), registration number, optional NGO Darpan ID, a phone number and a certificate. The phone and certificate are visible to admins only. On AWS (Amplify) the Lambdas enforce the same rules in code. A later step could load this file into Amazon Verified Permissions.

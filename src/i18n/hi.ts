@@ -96,6 +96,8 @@ export const hi: Partial<Record<MessageKey, string>> = {
   'auth.forgotTitle': 'अपना पासवर्ड रीसेट करें',
   'auth.forgotBody': 'जिस ईमेल से साइन अप किया था, वह डालें। हम 30 मिनट तक चलने वाला लिंक भेजेंगे।',
   'auth.sendLink': 'रीसेट लिंक भेजें',
+  'auth.forgotBodyCode': 'जिस ईमेल से साइन अप किया था, वह डालें। हम 6 अंकों का कोड भेजेंगे।',
+  'auth.sendCode': 'कोड भेजें',
   'auth.devLink': 'लोकल टेस्ट मोड में ईमेल नहीं है। यह लिंक इस्तेमाल करें:',
   'auth.enterCode': 'कोड डालें',
   'auth.resetCode': 'ईमेल में आया 6 अंकों का कोड',
