@@ -2,7 +2,9 @@
 
 Use this on the production site from [DEPLOYMENT.md](DEPLOYMENT.md) (Part 11). Test on a laptop and on a phone.
 
-There is no demo switcher on AWS. Use the accounts you made in DEPLOYMENT.md Part 9.3: one donor, one approved home, one pending home, one delivery volunteer, one time volunteer and the admin. The names below (Ananya, Lakshmi, Meera and so on) are the sample people; read them as "your donor account", "your home account" and so on. If you loaded sample data (Part 9.2), the sample homes, needs and items are there too.
+The site opens as a demo filled with made-up data. Press **Use the real site** in the bar at the top first: this checklist is for the real site, which runs on AWS.
+
+The real site has no demo switcher. Use the accounts you made in DEPLOYMENT.md Part 9.3: one donor, one approved home, one pending home, one delivery volunteer, one time volunteer and the admin. The names below (Ananya, Lakshmi, Meera and so on) are the sample people; read them as "your donor account", "your home account" and so on.
 
 Sections 1 to 9 test the product. Section 10 proves the AWS services are really doing the work.
 
@@ -122,15 +124,15 @@ Check these in the AWS console (region ap-south-1) while you test.
 - [ ] **Amazon S3**: listing photos that passed have the tag `capeofcare-moderation=passed`; refused photos are gone from the bucket.
 - [ ] **EventBridge Scheduler**: claiming a pickup creates a `pickup-...` schedule; delivering or handing it back removes it.
 - [ ] **Amazon Rekognition**: uploading a listing photo makes three calls (moderation labels, faces, text). Check CloudWatch metrics for Rekognition in ap-south-1, or the Rekognition usage in Billing the next day.
-- [ ] **Amazon Transcribe**: speaking a need creates a job under **Transcription jobs** that disappears once the words appear (the clip and transcript are deleted from S3 too).
+- [ ] **Amazon Transcribe** (needs AWS's paid plan): speaking a need creates a job under **Transcription jobs** that disappears once the words appear (the clip and transcript are deleted from S3 too).
 - [ ] **Amazon SES**: with a sender set (DEPLOYMENT.md 2.6), an urgent need emails opted-in volunteers; **SES → Account dashboard** shows the sends.
-- [ ] **Amazon Bedrock (Nova Lite)**: the item draft, the need kit ("School kits for 15 children") and **Which homes need these?** reasons come back in natural wording. Bedrock console, **Model invocation metrics**, shows calls to Nova Lite.
+- [ ] **Amazon Bedrock (Nova Lite)** (needs AWS's paid plan; until then people fill in the forms by hand): the item draft, the need kit ("School kits for 15 children") and **Which homes need these?** reasons come back in natural wording. Bedrock console, **Model invocation metrics**, shows calls to Nova Lite.
 - [ ] **Amazon Location Service**: **Your pooled run** shows real road distance and drive time (not straight-line estimates); with `VITE_LOCATION_API_KEY` set, the map uses Amazon Location tiles.
 - [ ] **Amazon Location trackers and geofences**: **Trackers → capeofcare-trips → Devices** shows positions for the request id during a delivery; **Geofence collections → capeofcare-stops** has its `.pickup` and `.drop` fences until it ends.
 - [ ] **Trust rules**: every refusal in section 2 shows the same plain-language reason as the Cedar policies in `shared/policies/capeofcare.cedar`, enforced in the Lambdas (DEPLOYMENT.md, "Trust rules on AWS").
 - [ ] Turn off Bedrock model access for a minute: listing still works with a manual form (the app falls back instead of breaking).
 
-## Not available on AWS
+## Not available on the real site
 
-- The **View as a demo person** switcher, **Reset demo data** and the **Demo drive** button exist only in the local app.
-- Chat refreshes every 5 seconds instead of instantly (DEPLOYMENT.md Part 4.4).
+- The **View as a demo person** switcher, **Reset demo data** and the **Demo drive** button are only in the hosted demo and the local app, not on the real site.
+- Chat refreshes every 4 seconds instead of instantly (DEPLOYMENT.md Part 4.4).

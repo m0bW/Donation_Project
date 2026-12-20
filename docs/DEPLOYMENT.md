@@ -188,11 +188,11 @@ Check: after a deploy, **Lambda → secure-api → Configuration → Environment
 
 These were gaps between the backend and what the website needs. They are now in the code; this part says what changed so you know what to check in Part 6.
 
-### 3.1 Signed-out visitors can read homes, needs and items
+### 3.1 Signed-out visitors can read approved homes, needs and items
 
-`amplify/data/resource.ts` gives **Organisation**, **Need** and **NeedItem** `allow.publicApiKey().to(['read'])`, and the queries `listListingsView`, `getImpactSummary` and `verifyCertificate` accept the public API key. The landing page and `/verify/<id>` therefore work signed out.
+`amplify/data/resource.ts` gives **Need** and **NeedItem** `allow.publicApiKey().to(['read'])`, and the queries `listOrganisationsView`, `listListingsView`, `getImpactSummary` and `verifyCertificate` accept the public API key. The landing page and `/verify/<id>` therefore work signed out.
 
-This is safe: a home's phone number, certificate and exact pin are in `OrganisationPrivate` and `PlacePin`, which stay admin-only. Listings are served through `listListingsView`, which strips the owner and never returns a private address.
+This is safe: `listOrganisationsView` returns only approved homes, plus your own when you are signed in, and leaves out the admin's review notes. A home's phone number, certificate and exact pin are in `OrganisationPrivate` and `PlacePin`, which stay admin-only. Listings are served through `listListingsView`, which strips the owner and never returns a private address.
 
 The API key lasts 365 days (`expiresInDays: 365`). Any deploy within that time renews it.
 
@@ -207,6 +207,7 @@ The local server returns joined data (names, photos, the trip) in one call. The 
 | Operation | Returns |
 |---|---|
 | `getMe` (new) | the user with roles merged from Cognito groups, their volunteer profile, their homes and trust summary; or `needsProfile: true` for a brand-new account |
+| `listOrganisationsView` | approved homes, plus your own; every home for admins |
 | `listListingsView` (new) | listings with 15-minute photo links; `scope: "mine"` for your own |
 | `getRequestDetail`, `listMyRequests` | the full delivery view: item, photos, people's names, need, trip and (to those allowed) the pickup address |
 | `listSessionsView`, `listVolunteerApprovalsView`, `listSessionBookings` | home names, seats left, your booking, volunteer names and hours |
@@ -267,7 +268,7 @@ Locally the page listens to a server-sent event stream. On AWS it subscribes to 
 
 ### 4.5 Not available on AWS
 
-Demo accounts, the demo drive and **Reset demo data** exist only in the local app; on AWS `health` reports `demo: false`, so those buttons are hidden.
+Demo accounts, the demo drive and **Reset demo data** exist only in the local app and in the hosted demo (4.6). On the real site `health` reports `demo: false`, so those buttons are hidden.
 
 ### 4.6 The demo on the hosted site
 
@@ -325,7 +326,7 @@ It takes 10–20 minutes the first time and keeps watching your files; leave the
 What it creates:
 
 - Cognito user pool and identity pool, with the four groups and the post-confirmation trigger.
-- AppSync API with 17 models, about 65 custom operations, an API key and the `onTripSignal` subscription.
+- AppSync API with 17 models, about 70 custom operations, an API key and the `onTripSignal` subscription.
 - 17 DynamoDB tables.
 - Five Lambdas: `secure-api`, `ai-assist`, `pickup-timeout`, `trip-events`, `trip-watchdog` (runs every minute).
 - A private S3 bucket (its generated name contains `capeofcaremedia`) with folders `listings/`, `voice/`, `handoffs/`, `certificates/`.
@@ -359,7 +360,7 @@ Check: open the browser console. There should be no "amplify_outputs.json is mis
 
 ## Part 6. Test and fix on the sandbox (1–2 days)
 
-This code has never run against real AWS services, so expect a handful of fixes, mostly IAM permissions and data shapes. Keep the CloudWatch log groups of the five Lambdas open (**CloudWatch → Log groups**, filter `amplify-`).
+The code runs on AWS today, but a new account can still need a fix or two, mostly for permissions. Keep the CloudWatch log groups of the five Lambdas open (**CloudWatch → Log groups**, filter `amplify-`).
 
 Work through this list. After each fix, the running `ampx sandbox` redeploys on save.
 
@@ -400,7 +401,7 @@ Work through this list. After each fix, the running `ampx sandbox` redeploys on 
 **Voice and urgent alerts** (Phase 10)
 - [ ] As home staff, choose **తెలుగు** or **हिन्दी**, **Speak the need**, say a need, **Stop**. Within about 30 seconds the words appear in the sentence; **Propose items** gives English item names. **Amazon Transcribe → Transcription jobs** shows no leftover job afterwards, and the bucket has nothing left under `voice/` or `voice-transcripts/`.
 - [ ] A volunteer near the home with deliveries ticked, and **Email me…** on: publish an **Urgent** need. The home sees "N nearby volunteers were alerted", the volunteer gets the bell notification and, if 2.6 is done and the address is verified, the email.
-- [ ] A **Medium** need alerts nobody.
+- [ ] A need marked **Soon** alerts nobody.
 
 **Volunteering**
 - [ ] A 1-seat session booked by two people at once: exactly one booking.
@@ -465,7 +466,7 @@ React Router handles paths like `/requests/abc`. Without a rewrite, refreshing s
 
 | Source | Target | Type |
 |---|---|---|
-| `</^[^.]+$\|\.(?!(css\|gif\|ico\|jpg\|jpeg\|js\|json\|png\|txt\|svg\|webp\|woff\|woff2\|ttf\|map)$)([^.]+$)/>` | `/index.html` | 200 (Rewrite) |
+| `</^[^.]+$\|\.(?!(css\|gif\|ico\|jpg\|jpeg\|js\|json\|map\|mjs\|png\|svg\|txt\|webmanifest\|webp\|woff\|woff2\|ttf)$)([^.]+$)/>` | `/index.html` | 200 (Rewrite) |
 
 Type it without the backslashes; they are only there for the table.
 
@@ -475,12 +476,23 @@ Type it without the backslashes; they are only there for the table.
 
 Check:
 - Both phases are green.
-- The `*.amplifyapp.com` address opens the landing page with homes and needs.
+- The `*.amplifyapp.com` address opens the landing page as a demo (4.6). **Use the real site** opens the AWS version, which is empty until Part 9.
 - Refreshing `/needs` works (7.4).
 
 If the backend phase fails, open its log; the fixes are the same as the table in 5.2. If the frontend fails on `amplify_outputs.json`, check 7.1.
 
-### 7.6 Production settings to change once
+### 7.6 Deploy from GitHub Actions instead (how the live site works)
+
+[`ci-cd.yml`](../.github/workflows/ci-cd.yml) tests every pull request. On a push to `main` it also deploys the backend, publishes the website and checks the live site. Use it **or** Amplify's own GitHub connection (7.2), not both, or every push deploys twice. For this way, create the Amplify app without connecting a repository, with a branch named `main`, and do 7.3 and 7.4 as above.
+
+1. **IAM → Identity providers → Add provider → OpenID Connect.** URL `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`.
+2. **IAM → Roles → Create role → Web identity**, with that provider, your repository and the branch `main`. In the trust policy, check that `sub` names only your repository's `refs/heads/main`.
+3. Give the role `AmplifyBackendDeployFullAccess`, plus `amplify:GetApp`, `GetBranch`, `CreateDeployment`, `StartDeployment` and `GetJob` on your app only.
+4. In GitHub, **Settings → Secrets and variables → Actions**, add the variables `AWS_DEPLOY_ROLE_ARN` and `AMPLIFY_APP_ID`. Optional: the variables `LOCATION_API_KEY` and `AWS_PAID_PLAN`, and the secret `ALERT_FROM_EMAIL`.
+
+No AWS key is stored in GitHub: each run gets a temporary sign-in.
+
+### 7.7 Production settings to change once
 
 | Where | Setting |
 |---|---|
@@ -525,11 +537,11 @@ Nobody can make themselves admin in the app, by design.
 Choose one:
 
 - **Real data (recommended for launch).** Homes register themselves; you approve them in **Admin → Organisations** after checking the certificate, registration number and phone. Homes post needs; donors list items.
-- **Sample data (for a demo).** Write `scripts/seed-aws.ts` that reads `shared/seedData.ts` and creates the sample homes, needs, items and sessions with an admin-authorised data client (sign in as your admin user in the script with `aws-amplify/auth`). Mark every record `isDemo: true` so the Impact page's **Live activity only** switch hides them. Never seed sample data into production after real users join.
+- **Sample data.** Not needed to show the app: the hosted demo (4.6) is already filled, and each visitor has a private copy. Keep made-up records out of the real site.
 
 ### 9.3 Accounts for each role
 
-The demo switcher does not exist on AWS. To show every flow, create one real account per role (use email aliases like `you+donor@...` if your provider supports them):
+The real site has no demo switcher. To test every flow there, create one real account per role (use email aliases like `you+donor@...` if your provider supports them):
 
 | Account | How |
 |---|---|
@@ -553,7 +565,7 @@ The demo switcher does not exist on AWS. To show every flow, create one real acc
 
 - Open the site over HTTPS (the Amplify address or your domain).
 - Allow location when asked. On iPhone: **Settings → Privacy → Location Services → Safari Websites → While Using**.
-- Keep the delivery page open. The page keeps the screen awake while a trip is active; if the screen locks, positions pause and the watchdog warns after 15 minutes.
+- Keep the delivery page open. The page keeps the screen awake while a trip is active; if the screen locks, positions pause. The volunteer is reminded after 5 minutes, and the home and admins are told after 15. The Android app (10.3) keeps sharing with the screen off.
 
 ### 10.3 The Android app (background location)
 
@@ -611,7 +623,7 @@ In-app notifications already work. To also email them, and to lift Cognito's 50-
 
 ### Updating
 
-Push to `main`. Amplify rebuilds the backend and the website. Watch **Deployments**; a failed build leaves the previous version live.
+Push to `main`. GitHub Actions (7.6) or Amplify (7.2) rebuilds the backend and the website. Watch the **Actions** tab or **Deployments**; a failed build leaves the previous website live.
 
 For larger changes, test on your sandbox first (`npx ampx sandbox`), or connect a second branch (for example `staging`) in Amplify, which gets its own full backend.
 

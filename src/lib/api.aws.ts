@@ -230,8 +230,6 @@ const query = <T>(name: string, argTypes?: ArgTypes, variables?: Record<string, 
 const mutate = <T>(name: string, argTypes?: ArgTypes, variables?: Record<string, unknown>) => gql<T>('mutation', name, argTypes, variables);
 
 const MODEL_FIELDS = {
-  Organisation:
-    'id ownerId name description area address lat lng status adultStaffConfirmed reviewedBy reviewedAt rejectionReason isDemo registrationType registrationNumber darpanId verification createdAt',
   Need: 'id orgId title urgency status aiAssisted isDemo createdAt',
   NeedItem: 'id needId orgId category title quantityWanted quantityPledged quantityReceived',
   Certificate: 'id userId volunteerName hours issuedAt',
@@ -439,7 +437,8 @@ async function myListing(id: string): Promise<PublicListing> {
 async function visibleOrganisations(): Promise<Organisation[]> {
   const identity = await signedInIdentity();
   const isAdmin = Boolean(identity?.groups.includes('admin'));
-  const rows = (await listModel<Record<string, unknown>>('Organisation', { isPublic: true })).map(toOrganisation);
+  // The server leaves out homes that are not approved, so they never reach another visitor's browser.
+  const rows = (await query<Record<string, unknown>[]>('listOrganisationsView', undefined, undefined, { isPublic: true })).map(toOrganisation);
   if (isAdmin) {
     const privates = await listModel<{ id: string; contactPhone: string; certificateKey: string }>('OrganisationPrivate');
     return Promise.all(
@@ -450,13 +449,7 @@ async function visibleOrganisations(): Promise<Organisation[]> {
       }),
     );
   }
-  return rows
-    .filter((o) => o.status === 'approved' || (identity && o.ownerId === identity.sub))
-    .map((o) =>
-      identity && o.ownerId === identity.sub
-        ? o
-        : { ...o, verification: o.verification ? { ...o.verification, checkedBy: '', note: undefined } : undefined },
-    );
+  return rows;
 }
 
 async function requestDetail(id: string): Promise<RequestDetailView> {

@@ -13,7 +13,7 @@ Status: **built (Phases 1 to 4).** The rest of this document is the original pla
   - Lost signal, long stop, moving away from the home, impossible jump and far-away code are flagged.
   - Admins see a **Live deliveries** tab with route replay and resolve warnings there.
   - Three open warnings pause new claims (Cedar).
-- **Handoff photos** (added at your request).
+- **Handoff photos** (not in the original plan).
   - The volunteer photographs the item at pickup and again at the home.
   - Neither code is accepted without its photo (Cedar `handoff-photo-required`).
   - Each photo is checked like listing photos: no faces (children may be around), no ID documents, nothing unsafe.
@@ -27,7 +27,7 @@ Status: **built (Phases 1 to 4).** The rest of this document is the original pla
 
 ### Decisions taken
 
-You didn't pick, so the recommended options were used:
+The three open questions were settled like this:
 
 1. A code entered far from the pin is **flagged, not blocked**.
 2. After pickup the donor sees **phase and arrival time only**; the home sees the live position.

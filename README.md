@@ -281,7 +281,7 @@ Open http://localhost:5173. The first start fills the app with sample homes, nee
 
 ## Testing
 
-`npm test` runs 132 automated tests. They cover the whole delivery, who may see or do what, two people claiming at once, photo checks, live tracking rules, the AWS data format and the demo. GitHub runs them, the type checks and a build on every pull request.
+`npm test` runs 135 automated tests. They cover the whole delivery, who may see or do what, two people claiming at once, photo checks, live tracking rules, the AWS data format and the demo. GitHub runs them, the type checks and a build on every pull request.
 
 To try every role by hand, follow [docs/LOCAL_TESTING.md](docs/LOCAL_TESTING.md). To check a copy on AWS, use [docs/AWS_TEST_CHECKLIST.md](docs/AWS_TEST_CHECKLIST.md).
 

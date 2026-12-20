@@ -6,7 +6,7 @@ against generic defaults, then build and critique from screenshots.
 ## Brief
 
 - **Subject:** a neighbourhood giving register for Hyderabad. Households pass on clothes, books, toys, stationery,
-  blankets and utensils to verified children's homes. *Seva* is service; *setu* is a bridge.
+  blankets and utensils to verified children's homes.
 - **Audience:** Hyderabad families on phones, college and working volunteers, staff at small children's homes
   (often on a shared phone or an old laptop), and one or two admins.
 - **Primary job:** post an item or a need in under a minute, then see that it is going somewhere.
@@ -33,7 +33,7 @@ Surfaces are plain white. Neutrals are indigo-tinted, never grey-black.
 
 ### Type
 - **Anek Telugu Variable** (Ek Type) for everything. It is an Indian foundry's face with Telugu and Latin in one
-  family, so the planned Telugu voice/UI support needs no second font.
+  family. Hindi uses **Anek Devanagari**, its sister face.
 - The width axis does the work a second family usually would:
   - Display headlines: `wdth 118`, weight 700–760, tight tracking. Wide letterforms read as banner cloth.
   - Body: `wdth 100`, weight 400, 16px, line-height 1.55.
